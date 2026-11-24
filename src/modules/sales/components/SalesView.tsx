@@ -4652,6 +4652,14 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       const XLSX = await import('xlsx');
       const workbook = XLSX.utils.book_new();
       const worksheet = XLSX.utils.json_to_sheet(sheetRows);
+      if (sheetRows.length > 0) {
+        const totalSales = sheetRows.reduce((sum, row) => sum + row.Total, 0);
+        const headers = Object.keys(sheetRows[0]);
+        const totalRow = headers.map((header) => (
+          header === 'N' ? 'TOTAL DE VENTAS' : header === 'Total' ? totalSales : ''
+        ));
+        XLSX.utils.sheet_add_aoa(worksheet, [totalRow], { origin: -1 });
+      }
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Ventas');
 
       const fileName = `reporte_ventas_${fileNameTimestampLima()}.xlsx`;
@@ -4780,6 +4788,14 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       const XLSX = await import('xlsx');
       const workbook = XLSX.utils.book_new();
       const worksheet = XLSX.utils.json_to_sheet(sheetRows);
+      if (sheetRows.length > 0) {
+        const totalSales = sheetRows.reduce((sum, row) => sum + row.TotalLinea, 0);
+        const headers = Object.keys(sheetRows[0]);
+        const totalRow = headers.map((header) => (
+          header === 'N' ? 'TOTAL DE VENTAS' : header === 'TotalLinea' ? totalSales : ''
+        ));
+        XLSX.utils.sheet_add_aoa(worksheet, [totalRow], { origin: -1 });
+      }
       XLSX.utils.book_append_sheet(workbook, worksheet, 'VentasDetalleProducto');
 
       const fileName = `reporte_ventas_producto_${fileNameTimestampLima()}.xlsx`;
