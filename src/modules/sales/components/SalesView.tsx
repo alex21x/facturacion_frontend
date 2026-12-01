@@ -4514,6 +4514,11 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
     return parts.join(' | ');
   }
 
+  function sumMoney(values: number[]): number {
+    const cents = values.reduce((sum, value) => sum + Math.round(value * 100), 0);
+    return cents / 100;
+  }
+
   function chooseReportCustomer(customer: SalesCustomerSuggestion) {
     suppressNextReportCustomerAutocompleteRef.current = true;
     setReportCustomerSuggestions([]);
@@ -4653,7 +4658,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       const workbook = XLSX.utils.book_new();
       const worksheet = XLSX.utils.json_to_sheet(sheetRows);
       if (sheetRows.length > 0) {
-        const totalSales = sheetRows.reduce((sum, row) => sum + row.Total, 0);
+        const totalSales = sumMoney(sheetRows.map((row) => row.Total));
         const headers = Object.keys(sheetRows[0]);
         const totalRow = headers.map((header) => (
           header === 'N' ? 'TOTAL DE VENTAS' : header === 'Total' ? totalSales : ''
@@ -4789,7 +4794,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       const workbook = XLSX.utils.book_new();
       const worksheet = XLSX.utils.json_to_sheet(sheetRows);
       if (sheetRows.length > 0) {
-        const totalSales = sheetRows.reduce((sum, row) => sum + row.TotalLinea, 0);
+        const totalSales = sumMoney(sheetRows.map((row) => row.TotalLinea));
         const headers = Object.keys(sheetRows[0]);
         const totalRow = headers.map((header) => (
           header === 'N' ? 'TOTAL DE VENTAS' : header === 'TotalLinea' ? totalSales : ''
