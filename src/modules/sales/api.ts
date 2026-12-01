@@ -1,4 +1,5 @@
 import { apiClient } from '../../shared/api/client';
+import { nowLimaIso } from '../../shared/utils/lima';
 import type {
   CommercialDocumentListItem,
   CommercialDocumentProductDetailRow,
@@ -763,27 +764,19 @@ export async function bulkSunatAnnulmentFromReport(
   ).then((response) => response.data);
 }
 
-function nowInLimaIso(): string {
-  const parts = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
+function resolveIssueAtForSubmission(issueDate: string | null | undefined): string {
+  const date = String(issueDate ?? '').trim();
+  const now = nowLimaIso();
 
-  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
-  const year = pick('year');
-  const month = pick('month');
-  const day = pick('day');
-  const hour = pick('hour');
-  const minute = pick('minute');
-  const second = pick('second');
+  if (!date) {
+    return now;
+  }
 
-  return `${year}-${month}-${day}T${hour}:${minute}:${second}-05:00`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return `${date}T${now.slice(11)}`;
+  }
+
+  return date;
 }
 
 export async function createCommercialDocument(accessToken: string, form: CreateDocumentForm) {
@@ -888,7 +881,7 @@ export async function createCommercialDocument(accessToken: string, form: Create
             payment_method_id: row.payment_method_id,
             amount: row.amount,
             status: 'PAID' as const,
-            paid_at: nowInLimaIso(),
+            paid_at: nowLimaIso(),
             notes: 'Anticipo aplicado en emisión',
           })),
           ...normalizedInstallments.map((row) => ({
@@ -903,7 +896,7 @@ export async function createCommercialDocument(accessToken: string, form: Create
           payment_method_id: row.payment_method_id,
           amount: row.amount,
           status: 'PAID' as const,
-          paid_at: nowInLimaIso(),
+          paid_at: nowLimaIso(),
         }));
 
   const metadataBase = {
@@ -965,7 +958,7 @@ export async function createCommercialDocument(accessToken: string, form: Create
       warehouse_id: form.warehouseId ?? undefined,
       cash_register_id: form.cashRegisterId ?? undefined,
       series: form.series,
-      issue_at: form.issueDate,
+      issue_at: resolveIssueAtForSubmission(form.issueDate),
       due_at: form.dueDate || null,
       customer_id: Number(form.customerId),
       customer_vehicle_id: form.customerVehicleId ? Number(form.customerVehicleId) : null,

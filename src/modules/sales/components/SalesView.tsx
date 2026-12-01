@@ -1304,31 +1304,50 @@ function summarizeSunatDiagnostic(code: string | null | undefined, message: stri
   return summarizeBridgeResponse(response);
 }
 
+function normalizeStoredDateTime(value: string): string {
+  const raw = String(value || '').trim();
+  return raw.replace(/([+-]\d{2})(?::?(\d{2}))$/, (_match, hours: string, minutes?: string) => (
+    `${hours}:${minutes ?? '00'}`
+  ));
+}
+
 function formatStoredDateTime(value: string): string {
   const raw = String(value || '').trim();
   if (!raw) return '-';
 
-  // Keep wall-clock when backend returns PostgreSQL style 'YYYY-MM-DD HH:mm:ss+00'.
-  const pgMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::\d{2})?[+-]\d{2}(?::?\d{2})?$/);
-  if (pgMatch) {
-    const [, year, month, day, hour, minute] = pgMatch;
-    return `${day}/${month}/${year}, ${hour}:${minute}`;
-  }
+  const normalized = normalizeStoredDateTime(raw);
 
-  return fmtDateTimeFullLima(raw);
+  return fmtDateTimeFullLima(normalized);
 }
 
-function formatStoredDateOnly(value: string): string {
+function formatStoredDateTimeAmPm(value: string): string {
   const raw = String(value || '').trim();
   if (!raw) return '-';
 
-  const pgMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](?:\d{2}):(?:\d{2})(?::\d{2})?[+-]\d{2}(?::?\d{2})?$/);
-  if (pgMatch) {
-    const [, year, month, day] = pgMatch;
-    return `${day}/${month}/${year}`;
+  const normalized = normalizeStoredDateTime(raw);
+  const date = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(normalized)
+      ? `${normalized}T00:00:00-05:00`
+      : (/Z$|[+-]\d{2}:\d{2}$/.test(normalized) ? normalized : `${normalized}-05:00`)
+  );
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
   }
 
-  return fmtDateLima(raw);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Lima',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+
+  return `${pick('day')}/${pick('month')}/${pick('year')}, ${pick('hour')}:${pick('minute')}:${pick('second')} ${pick('dayPeriod').toUpperCase()}`;
 }
 
 function stockToneClass(stock: number): 'stock-chip--danger' | 'stock-chip--warn' | 'stock-chip--ok' {
@@ -4636,7 +4655,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
           Serie: row.series,
           Numero: row.number,
           DocumentoAfectado: String(row.source_document_number ?? '').trim(),
-          FechaEmision: formatStoredDateOnly(String(row.issue_at ?? '')),
+          FechaEmision: formatStoredDateTimeAmPm(String(row.issue_at ?? '')),
           Cliente: row.customer_name,
           TipoDocCliente: String(row.customer_doc_type ?? '-').trim() || '-',
           NroDocCliente: String(row.customer_doc_number ?? '').trim() || '-',
@@ -4774,7 +4793,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
         Documento: String(row.document_kind_label ?? row.document_kind ?? ''),
         Serie: String(row.series ?? ''),
         Numero: String(row.number ?? ''),
-        FechaEmision: formatStoredDateOnly(String(row.issue_at ?? '')),
+        FechaEmision: formatStoredDateTimeAmPm(String(row.issue_at ?? '')),
         Cliente: String(row.customer_name ?? ''),
         TipoDocCliente: String(row.customer_doc_type ?? '-').trim() || '-',
         NroDocCliente: String(row.customer_doc_number ?? '').trim() || '-',
@@ -8706,7 +8725,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
                     )}
                   </div>
                 </td>
-                <td>{formatStoredDateOnly(String(row.issue_at ?? ''))}</td>
+                <td>{formatStoredDateTime(String(row.issue_at ?? ''))}</td>
                 <td>{row.customer_name}</td>
                 {workshopMultiVehicleEnabled && <td>{formatReportDocumentVehicle(row) || '-'}</td>}
                 <td>{row.payment_method_name ?? 'Sin medio de pago'}</td>
