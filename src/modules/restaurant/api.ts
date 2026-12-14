@@ -1,6 +1,8 @@
 import { apiClient } from '../../shared/api/client';
+import type { InventoryProduct } from '../inventory/types';
 import type {
   RestaurantBootstrapResponse,
+  RestaurantKitchenPrintersResponse,
   CheckoutRestaurantOrderPayload,
   ComandaKitchenStatus,
   CreateRestaurantOrderPayload,
@@ -22,6 +24,29 @@ function authHeaders(accessToken: string): HeadersInit {
   };
 }
 
+export async function fetchRestaurantMenuProducts(
+  accessToken: string,
+  params?: {
+    search?: string;
+    status?: number;
+    limit?: number;
+    autocomplete?: boolean;
+  }
+): Promise<InventoryProduct[]> {
+  const query = new URLSearchParams();
+  if (params?.search) query.set('search', params.search);
+  if (params?.status !== undefined) query.set('status', String(params.status));
+  if (params?.limit !== undefined) query.set('limit', String(params.limit));
+  if (params?.autocomplete !== undefined) query.set('autocomplete', String(params.autocomplete));
+
+  const suffix = query.toString();
+  const response = await apiClient.request<{ data: InventoryProduct[] }>(
+    suffix ? `/api/restaurant/menu-products?${suffix}` : '/api/restaurant/menu-products',
+    { method: 'GET', headers: authHeaders(accessToken) }
+  );
+  return response.data ?? [];
+}
+
 export async function fetchRestaurantBootstrap(
   accessToken: string,
   params?: { branchId?: number | null; warehouseId?: number | null; mode?: 'full' | 'orders_minimal' }
@@ -38,6 +63,68 @@ export async function fetchRestaurantBootstrap(
   return apiClient.request<RestaurantBootstrapResponse>(path, {
     method: 'GET',
     headers: authHeaders(accessToken),
+  });
+}
+
+export async function fetchRestaurantKitchenPrinters(
+  accessToken: string,
+  branchId?: number | null
+): Promise<RestaurantKitchenPrintersResponse> {
+  const query = branchId ? `?branch_id=${encodeURIComponent(String(branchId))}` : '';
+  return apiClient.request<RestaurantKitchenPrintersResponse>(`/api/restaurant/kitchen-printers${query}`, {
+    method: 'GET',
+    headers: authHeaders(accessToken),
+  });
+}
+
+export async function assignRestaurantProductKitchen(
+  accessToken: string,
+  payload: { product_id: number; printer_id: number; kitchen_code: string }
+): Promise<{ message: string }> {
+  return apiClient.request('/api/restaurant/product-kitchen-assignment', {
+    method: 'PUT',
+    headers: {
+      ...authHeaders(accessToken),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createRestaurantKitchenPrinter(
+  accessToken: string,
+  payload: {
+    branch_id: number;
+    name: string;
+    kitchen_code: string;
+    connection_type: 'NETWORK' | 'LOCAL_AGENT';
+    host?: string | null;
+    port?: number | null;
+    is_enabled?: boolean;
+  }
+): Promise<{ data: RestaurantKitchenPrintersResponse['data'][number] }> {
+  return apiClient.request('/api/restaurant/kitchen-printers', {
+    method: 'POST',
+    headers: {
+      ...authHeaders(accessToken),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateRestaurantKitchenPrinter(
+  accessToken: string,
+  id: number,
+  payload: Parameters<typeof createRestaurantKitchenPrinter>[1]
+): Promise<{ data: RestaurantKitchenPrintersResponse['data'][number] }> {
+  return apiClient.request(`/api/restaurant/kitchen-printers/${id}`, {
+    method: 'PUT',
+    headers: {
+      ...authHeaders(accessToken),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
   });
 }
 

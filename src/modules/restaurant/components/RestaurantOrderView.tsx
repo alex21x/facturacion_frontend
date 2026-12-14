@@ -6,6 +6,7 @@ import {
   checkoutRestaurantOrder,
   fetchRestaurantCustomerAutocomplete,
   fetchRestaurantBootstrap,
+  fetchRestaurantMenuProducts,
   fetchRestaurantOrderDetail,
   fetchRestaurantOrders,
   fetchRestaurantTables,
@@ -669,12 +670,10 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
       setLoadingProducts(true);
       void (async () => {
         try {
-          const { fetchInventoryProducts } = await import('../../inventory/api');
           const requestSeq = productAutocompleteRequestSeqRef.current + 1;
           productAutocompleteRequestSeqRef.current = requestSeq;
-          const results = await fetchInventoryProducts(accessToken, {
+          const results = await fetchRestaurantMenuProducts(accessToken, {
             search: q,
-            warehouseId: warehouseId ?? undefined,
             status: 1,
             limit: 24,
             autocomplete: true,
@@ -741,9 +740,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
 
     setLoadingProducts(true);
     try {
-      const { fetchInventoryProducts } = await import('../../inventory/api');
-      const results = await fetchInventoryProducts(accessToken, {
-        warehouseId: warehouseId ?? undefined,
+      const results = await fetchRestaurantMenuProducts(accessToken, {
         status: 1,
         limit: 200,
       });

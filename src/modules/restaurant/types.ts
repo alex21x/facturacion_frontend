@@ -75,11 +75,37 @@ export type RestaurantBootstrapResponse = {
   payment_methods: RestaurantPaymentMethod[];
   active_igv_rate_percent: number;
   restaurant_price_includes_igv: boolean;
+  restaurant_pos_enabled?: boolean;
   restaurant_recipes_enabled?: boolean;
   restaurant_quick_sale_enabled?: boolean;
   sales_seller_to_cashier_enabled?: boolean;
   document_kind_ids?: Partial<Record<'SALES_ORDER' | 'INVOICE' | 'RECEIPT', number>>;
   series_numbers: RestaurantSeriesNumber[];
+};
+
+export type RestaurantKitchenPrinter = {
+  id: number;
+  branch_id: number;
+  name: string;
+  kitchen_code: string;
+  connection_type: 'NETWORK' | 'LOCAL_AGENT';
+  host: string | null;
+  port: number | null;
+  is_enabled: boolean;
+};
+
+export type RestaurantProductKitchenAssignment = {
+  product_id: number;
+  product_name: string;
+  kitchen_code: string;
+  printer_id: number;
+  printer_name: string;
+  branch_id: number;
+};
+
+export type RestaurantKitchenPrintersResponse = {
+  data: RestaurantKitchenPrinter[];
+  assignments: RestaurantProductKitchenAssignment[];
 };
 
 // ---------------------------------------------------------------------------

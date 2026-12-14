@@ -4,6 +4,79 @@
   margin-top: 14px;
 }
 
+.restaurant-kitchen-panel {
+  border: 1px solid #d8cdb8;
+  border-radius: 12px;
+  padding: 16px;
+  background: linear-gradient(180deg, #fffdf8, #f8f6f0);
+  box-shadow: 0 8px 18px rgba(80, 68, 46, 0.08);
+}
+
+.restaurant-kitchen-form {
+  gap: 14px;
+}
+
+.restaurant-kitchen-form input,
+.restaurant-kitchen-form select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cfc3ad;
+  border-radius: 9px;
+  background: #fff;
+  color: #403a31;
+  font: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.restaurant-kitchen-form input:hover,
+.restaurant-kitchen-form select:hover {
+  border-color: #a89578;
+}
+
+.restaurant-kitchen-form input:focus,
+.restaurant-kitchen-form select:focus {
+  outline: none;
+  border-color: #6e8c70;
+  background: #fffefb;
+  box-shadow: 0 0 0 3px rgba(110, 140, 112, 0.18);
+}
+
+.restaurant-kitchen-form input::placeholder {
+  color: #968b7a;
+}
+
+.product-form-grid.restaurant-kitchen-form .btn-primary {
+  align-self: end;
+  min-height: 42px;
+  border: 1px solid #587b60;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #6e9276, #537b5a);
+  box-shadow: 0 3px 8px rgba(67, 100, 72, 0.2);
+  transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+}
+
+.product-form-grid.restaurant-kitchen-form .btn-primary:not(:disabled):hover {
+  filter: brightness(1.04);
+  box-shadow: 0 5px 12px rgba(67, 100, 72, 0.28);
+  transform: translateY(-1px);
+}
+
+.product-form-grid.restaurant-kitchen-form .btn-primary:focus-visible {
+  outline: 3px solid rgba(110, 140, 112, 0.28);
+  outline-offset: 2px;
+}
+
+.restaurant-kitchen-message {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e3c88e;
+  border-radius: 8px;
+  background: #fff8e7;
+  color: #76551f;
+  font-size: 0.84rem;
+}
+
 .products-editor {
   grid-template-columns: repeat(3, minmax(220px, 1fr));
   gap: 12px;
@@ -87,6 +160,85 @@
   letter-spacing: 0.08em;
   color: #6e644f;
   font-weight: 700;
+}
+
+.products-section-title h2 {
+  margin: 3px 0 0;
+  font-size: 1.05rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #3f3b34;
+}
+
+.products-section-kicker,
+.products-section-hint {
+  display: block;
+}
+
+.products-section-hint {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.product-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  align-items: end;
+}
+
+.printer-config-title {
+  margin-top: 18px;
+}
+
+.printer-form-grid {
+  grid-template-columns: repeat(6, minmax(130px, 1fr));
+}
+
+.product-form-grid label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #51493d;
+}
+
+.product-form-grid select {
+  min-height: 38px;
+}
+
+.product-form-grid .btn-primary {
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #537b5a;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.product-form-grid .btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .product-form-grid,
+  .printer-form-grid {
+    grid-template-columns: repeat(2, minmax(160px, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .product-form-grid,
+  .printer-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .products-editor label {
@@ -466,6 +618,54 @@
   margin-top: 8px;
 }
 
+.products-category-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid #e4d8bc;
+  border-radius: 12px;
+  background: #fffdfa;
+}
+
+.products-category-filter__label {
+  flex: 0 0 auto;
+  color: #665740;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.products-category-filter__chips {
+  display: flex;
+  min-width: 0;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.products-category-filter__chips button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid #d2cbb8;
+  border-radius: 999px;
+  background: #f9f5ec;
+  color: #5d5649;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.products-category-filter__chips button:hover,
+.products-category-filter__chips button.is-active {
+  border-color: #55645d;
+  background: linear-gradient(150deg, #6f8078, #5e6e66);
+  color: #fff;
+}
+
 .products-module .entity-filters input,
 .products-module .entity-filters select,
 .products-module .entity-editor input,
@@ -617,11 +817,19 @@
   min-width: 55px;
 }
 
-.products-catalog-table thead th:nth-child(11),
-.products-catalog-table tbody td:nth-child(11) {
+.products-catalog-table thead th:nth-child(12),
+.products-catalog-table tbody td:nth-child(12) {
   width: 7%;
   min-width: 98px;
   text-align: center;
+}
+
+@media (max-width: 768px) {
+  .products-category-filter {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
 }
 
 .products-catalog-actions {

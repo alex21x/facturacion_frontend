@@ -670,6 +670,7 @@ export function App() {
   const [isSessionDetailsOpen, setIsSessionDetailsOpen] = useState(false);
   const [salesFlowMode, setSalesFlowMode] = useState<SalesFlowMode>('DIRECT_CASHIER');
   const [restaurantQuickSaleEnabled, setRestaurantQuickSaleEnabled] = useState(false);
+  const [restaurantPosEnabled, setRestaurantPosEnabled] = useState(false);
   const [taxTraceabilityEnabled, setTaxTraceabilityEnabled] = useState(false);
   const [activeVertical, setActiveVertical] = useState<OperationalContextResponse['active_vertical'] | null>(null);
   const [businessPulseRange, setBusinessPulseRange] = useState<BusinessPulseRange>('DAY');
@@ -698,6 +699,7 @@ export function App() {
 
   useEffect(() => {
     if (activeVertical?.code?.toUpperCase() !== 'RESTAURANT' || !selectedBranchId || !session?.accessToken) {
+      setRestaurantPosEnabled(false);
       setRestaurantQuickSaleEnabled(false);
       return;
     }
@@ -708,9 +710,15 @@ export function App() {
       warehouseId: selectedWarehouseId,
       mode: 'orders_minimal',
     }).then((bootstrap) => {
-      if (!cancelled) setRestaurantQuickSaleEnabled(Boolean(bootstrap.restaurant_quick_sale_enabled));
+      if (!cancelled) {
+        setRestaurantPosEnabled(Boolean(bootstrap.restaurant_pos_enabled));
+        setRestaurantQuickSaleEnabled(Boolean(bootstrap.restaurant_quick_sale_enabled));
+      }
     }).catch(() => {
-      if (!cancelled) setRestaurantQuickSaleEnabled(false);
+      if (!cancelled) {
+        setRestaurantPosEnabled(false);
+        setRestaurantQuickSaleEnabled(false);
+      }
     });
 
     return () => {
@@ -957,6 +965,14 @@ export function App() {
       }
 
       if (
+        activeVertical?.code?.toUpperCase() === 'RESTAURANT'
+        && !restaurantPosEnabled
+        && ['restaurant-orders', 'comandas', 'tables'].includes(item.id)
+      ) {
+        return false;
+      }
+
+      if (
         salesFlowMode === 'SELLER_TO_CASHIER'
         && isSellerUser
         && !isCashierUser
@@ -986,6 +1002,7 @@ export function App() {
     session?.user?.permissions,
     shouldHideCashModule,
     restaurantQuickSaleEnabled,
+    restaurantPosEnabled,
     salesFlowMode,
     isSellerUser,
     isCashierUser,
@@ -997,6 +1014,16 @@ export function App() {
       setActiveTab('restaurant-orders');
     }
   }, [activeTab, restaurantQuickSaleEnabled]);
+
+  useEffect(() => {
+    if (
+      activeVertical?.code?.toUpperCase() === 'RESTAURANT'
+      && !restaurantPosEnabled
+      && ['restaurant-orders', 'comandas', 'tables'].includes(activeTab)
+    ) {
+      setActiveTab('home');
+    }
+  }, [activeTab, activeVertical?.code, restaurantPosEnabled]);
 
   const filteredMenuItems = useMemo(() => {
     const query = menuSearch.trim().toLowerCase();
@@ -1817,6 +1844,7 @@ export function App() {
                   <RestaurantMenuProductsView
                     accessToken={session.accessToken}
                     activeVerticalCode={activeVertical?.code ?? null}
+                    branchId={selectedBranchId}
                   />
                 )}
                 {activeTab === 'restaurant-supplies' && (

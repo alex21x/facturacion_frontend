@@ -380,6 +380,7 @@ export function ProductsView({
   const [canManageProducts, setCanManageProducts] = useState(true);
   const [canManageProductMasters, setCanManageProductMasters] = useState(true);
   const [natureFilter, setNatureFilter] = useState<'ALL' | 'PRODUCT' | 'SUPPLY'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [bulkImporting, setBulkImporting] = useState(false);
   const [productsPage, setProductsPage] = useState(1);
   const productsPerPage = 15;
@@ -406,11 +407,29 @@ export function ProductsView({
   const activeCount = useMemo(() => rows.filter((row) => Number(row.status) === 1).length, [rows]);
 
   const filteredRows = useMemo(() => {
-    if (natureFilter === 'ALL') {
-      return rows;
-    }
-    return rows.filter((row) => row.product_nature === natureFilter);
+    return rows.filter((row) => {
+      const matchesNature = natureFilter === 'ALL' || row.product_nature === natureFilter;
+      const category = row.category_name ?? 'Sin categoría';
+      const matchesCategory = categoryFilter === 'ALL' || category === categoryFilter;
+      return matchesNature && matchesCategory;
+    });
+  }, [rows, natureFilter, categoryFilter]);
+
+  const catalogCategories = useMemo(() => {
+    const values = new Set(
+      rows
+        .filter((row) => natureFilter === 'ALL' || row.product_nature === natureFilter)
+        .map((row) => row.category_name ?? 'Sin categoría')
+    );
+    return Array.from(values).sort((a, b) => a.localeCompare(b, 'es'));
   }, [rows, natureFilter]);
+
+  useEffect(() => {
+    if (categoryFilter !== 'ALL' && !catalogCategories.includes(categoryFilter)) {
+      setCategoryFilter('ALL');
+      setProductsPage(1);
+    }
+  }, [catalogCategories, categoryFilter]);
 
   const totalProductsPages = useMemo(() => Math.ceil(filteredRows.length / productsPerPage), [filteredRows.length, productsPerPage]);
 
@@ -1414,6 +1433,37 @@ export function ProductsView({
             </div>
           </div>
 
+          {isRestaurant && catalogCategories.length > 0 && (
+            <div className="products-category-filter" aria-label="Filtrar carta por categoría">
+              <span className="products-category-filter__label">Categorías</span>
+              <div className="products-category-filter__chips">
+                <button
+                  type="button"
+                  className={categoryFilter === 'ALL' ? 'is-active' : ''}
+                  onClick={() => {
+                    setCategoryFilter('ALL');
+                    setProductsPage(1);
+                  }}
+                >
+                  Todas
+                </button>
+                {catalogCategories.map((category) => (
+                  <button
+                    type="button"
+                    key={category}
+                    className={categoryFilter === category ? 'is-active' : ''}
+                    onClick={() => {
+                      setCategoryFilter(category);
+                      setProductsPage(1);
+                    }}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="table-wrap products-table-wrap">
             <h4>{isRestaurant ? 'Catalogo de carta e insumos' : 'Catalogo de productos'}</h4>
             <table className="inventory-table products-catalog-table">
@@ -1423,6 +1473,7 @@ export function ProductsView({
                   <th>SKU</th>
                   <th>Nombre</th>
                   <th>Tipo</th>
+                  <th>Categoría</th>
                   <th>Línea</th>
                   <th>Marca</th>
                   <th>Unidad</th>
@@ -1440,6 +1491,7 @@ export function ProductsView({
                     <td>{row.sku ?? '-'}</td>
                     <td>{row.name}</td>
                     <td>{row.product_nature === 'SUPPLY' ? 'Insumo' : 'Producto'}</td>
+                    <td>{row.category_name ?? 'Sin categoría'}</td>
                     <td>{row.line_name ?? '-'}</td>
                     <td>{row.brand_name ?? '-'}</td>
                     <td>{row.unit_code ?? row.unit_name ?? '-'}</td>
@@ -1479,7 +1531,7 @@ export function ProductsView({
                 ))}
                 {paginatedProducts.length === 0 && (
                   <tr>
-                    <td colSpan={12}>No hay registros para el filtro actual.</td>
+                    <td colSpan={13}>No hay registros para el filtro actual.</td>
                   </tr>
                 )}
               </tbody>
