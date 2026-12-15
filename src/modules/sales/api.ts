@@ -1089,6 +1089,7 @@ export async function fetchCommercialDocumentPrintHtml(
 ): Promise<string> {
   const response = await apiClient.requestRaw(`/api/sales/commercial-documents/${documentId}/print?format=${encodeURIComponent(format)}`, {
     method: 'GET',
+    cache: 'no-store',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'text/html',

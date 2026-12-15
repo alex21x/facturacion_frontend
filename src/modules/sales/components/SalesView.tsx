@@ -171,7 +171,6 @@ type PriceTaxMode = 'EXCLUSIVE' | 'INCLUSIVE';
 
 const SALES_REPORT_FILTERS_STORAGE_KEY = 'sales.report.filters.v1';
 const PRODUCT_AUTOCOMPLETE_MIN_CHARS = 1;
-const PRINT_HTML_CACHE_LIMIT = 80;
 
 const initialDocumentAdvancedFilters: DocumentAdvancedFilters = {
   customer: '',
@@ -1350,6 +1349,29 @@ function formatStoredDateTimeAmPm(value: string): string {
   return `${pick('day')}/${pick('month')}/${pick('year')}, ${pick('hour')}:${pick('minute')}:${pick('second')} ${pick('dayPeriod').toUpperCase()}`;
 }
 
+function formatStoredDateOnly(value: string): string {
+  const raw = String(value || '').trim();
+  if (!raw) return '-';
+
+  const normalized = normalizeStoredDateTime(raw);
+  const date = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(normalized)
+      ? `${normalized}T00:00:00-05:00`
+      : (/Z$|[+-]\d{2}:\d{2}$/.test(normalized) ? normalized : `${normalized}-05:00`)
+  );
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Lima',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}
+
 function stockToneClass(stock: number): 'stock-chip--danger' | 'stock-chip--warn' | 'stock-chip--ok' {
   if (!Number.isFinite(stock) || stock <= 0) {
     return 'stock-chip--danger';
@@ -1928,23 +1950,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
     previewSubtitleCacheRef.current.delete(documentId);
   }
   async function fetchPrintHtmlCached(documentId: number, format: 'ticket' | 'a4'): Promise<string> {
-    const key = `${documentId}:${format}`;
-    const cache = printHtmlCacheRef.current;
-    const hit = cache.get(key);
-    if (hit) {
-      return hit;
-    }
-
     const html = await fetchCommercialDocumentPrintHtml(accessToken, documentId, format);
-    cache.set(key, html);
-
-    if (cache.size > PRINT_HTML_CACHE_LIMIT) {
-      const oldestKey = cache.keys().next().value as string | undefined;
-      if (oldestKey) {
-        cache.delete(oldestKey);
-      }
-    }
-
     return html;
   }
 
@@ -4655,7 +4661,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
           Serie: row.series,
           Numero: row.number,
           DocumentoAfectado: String(row.source_document_number ?? '').trim(),
-          FechaEmision: formatStoredDateTimeAmPm(String(row.issue_at ?? '')),
+          FechaEmision: formatStoredDateOnly(String(row.issue_at ?? '')),
           Cliente: row.customer_name,
           TipoDocCliente: String(row.customer_doc_type ?? '-').trim() || '-',
           NroDocCliente: String(row.customer_doc_number ?? '').trim() || '-',
@@ -4793,7 +4799,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
         Documento: String(row.document_kind_label ?? row.document_kind ?? ''),
         Serie: String(row.series ?? ''),
         Numero: String(row.number ?? ''),
-        FechaEmision: formatStoredDateTimeAmPm(String(row.issue_at ?? '')),
+        FechaEmision: formatStoredDateOnly(String(row.issue_at ?? '')),
         Cliente: String(row.customer_name ?? ''),
         TipoDocCliente: String(row.customer_doc_type ?? '-').trim() || '-',
         NroDocCliente: String(row.customer_doc_number ?? '').trim() || '-',
