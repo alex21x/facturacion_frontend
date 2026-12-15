@@ -5939,6 +5939,10 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       setConvertPreviewModal({
         source,
         targetDocumentKind,
+        taxCategoryId: lookups?.tax_categories.find((row) => Number(row.rate_percent) > 0)?.id
+          ?? lookups?.tax_categories[0]?.id
+          ?? null,
+        priceTaxMode: 'INCLUSIVE',
         details: null,
         previewHtml: '',
         loading: false,
