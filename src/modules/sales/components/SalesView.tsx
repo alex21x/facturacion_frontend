@@ -1563,6 +1563,8 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
   const [convertPreviewModal, setConvertPreviewModal] = useState<null | {
     source: CommercialDocumentListItem;
     targetDocumentKind: 'INVOICE' | 'RECEIPT' | 'SALES_ORDER';
+    taxCategoryId: number | null;
+    priceTaxMode: PriceTaxMode;
     details: PrintableSalesDocument | null;
     previewHtml: string;
     loading: boolean;
@@ -1584,6 +1586,60 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
   const [reportCustomerVehicles, setReportCustomerVehicles] = useState<SalesCustomerVehicle[]>([]);
   const [loadingReportCustomerVehicles, setLoadingReportCustomerVehicles] = useState(false);
   const tributaryReportFiltersEnabled = documentViewFilter === 'TRIBUTARY';
+
+  const conversionPreviewTotals = useMemo(() => {
+    const details = convertPreviewModal?.details;
+    if (!details) {
+      return null;
+    }
+
+    const taxRate = Number(
+      lookups?.tax_categories.find((row) => row.id === convertPreviewModal.taxCategoryId)?.rate_percent ?? 0
+    );
+    const isTaxable = taxRate > 0;
+    const isInclusive = convertPreviewModal.priceTaxMode === 'INCLUSIVE';
+    const totals = details.items.reduce((accumulator, item) => {
+      const qty = Math.max(0, Number(item.qty ?? 0));
+      const unitPrice = Math.max(0, Number(item.unitPrice ?? 0));
+      const discount = Math.max(0, Number(item.discountTotal ?? 0));
+      const amountAfterDiscount = Math.max(0, (qty * unitPrice) - discount);
+
+      if (!isTaxable) {
+        accumulator.subtotal += qty * unitPrice;
+        accumulator.discount += discount;
+        accumulator.total += amountAfterDiscount;
+        return accumulator;
+      }
+
+      if (isInclusive) {
+        const netAfterDiscount = taxRate > 0
+          ? amountAfterDiscount / (1 + (taxRate / 100))
+          : amountAfterDiscount;
+        accumulator.subtotal += netAfterDiscount + discount;
+        accumulator.tax += amountAfterDiscount - netAfterDiscount;
+        accumulator.discount += discount;
+        accumulator.total += amountAfterDiscount;
+        return accumulator;
+      }
+
+      const subtotal = qty * unitPrice;
+      const lineTax = Math.max(0, subtotal - discount) * (taxRate / 100);
+      accumulator.subtotal += subtotal;
+      accumulator.tax += lineTax;
+      accumulator.discount += discount;
+      accumulator.total += subtotal + lineTax - discount;
+      return accumulator;
+    }, { subtotal: 0, tax: 0, discount: 0, total: 0 });
+
+    const globalDiscount = Math.max(0, Number(details.metadata?.discount_total ?? 0));
+    return {
+      subtotal: totals.subtotal,
+      tax: totals.tax,
+      discount: globalDiscount + totals.discount,
+      total: Math.max(0, totals.total - globalDiscount),
+      isTaxable,
+    };
+  }, [convertPreviewModal, lookups?.tax_categories]);
 
   const documentKindLabelMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -5724,7 +5780,11 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
     }
   }
 
-  async function executeConvertDocument(source: CommercialDocumentListItem, targetDocumentKind: 'INVOICE' | 'RECEIPT' | 'SALES_ORDER') {
+  async function executeConvertDocument(
+    source: CommercialDocumentListItem,
+    targetDocumentKind: 'INVOICE' | 'RECEIPT' | 'SALES_ORDER',
+    conversionOptions?: { taxCategoryId: number | null; priceTaxMode: PriceTaxMode }
+  ) {
     if (!canConvertInCurrentMode) {
       setMessage('En este modo, solo caja puede convertir pedidos a boleta/factura.');
       return;
@@ -5755,6 +5815,12 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       const nowIso = nowLimaIso();
       const conversionResponse = await convertCommercialDocument(accessToken, source.id, {
         target_document_kind: targetDocumentKind,
+        ...(targetDocumentKind !== 'SALES_ORDER'
+          ? {
+              tax_category_id: conversionOptions?.taxCategoryId ?? undefined,
+              price_tax_mode: conversionOptions?.priceTaxMode ?? 'INCLUSIVE',
+            }
+          : {}),
         series: targetSeries,
         issue_at: nowIso,
         cash_register_id: cashRegisterId ?? undefined,
@@ -5836,6 +5902,10 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
     setConvertPreviewModal({
       source,
       targetDocumentKind,
+      taxCategoryId: lookups?.tax_categories.find((row) => Number(row.rate_percent) > 0)?.id
+        ?? lookups?.tax_categories[0]?.id
+        ?? null,
+      priceTaxMode: 'INCLUSIVE',
       details: null,
       previewHtml: '',
       loading: true,
@@ -5856,6 +5926,10 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
       setConvertPreviewModal({
         source,
         targetDocumentKind,
+        taxCategoryId: lookups?.tax_categories.find((row) => Number(row.rate_percent) > 0)?.id
+          ?? lookups?.tax_categories[0]?.id
+          ?? null,
+        priceTaxMode: 'INCLUSIVE',
         details: printableDetails,
         previewHtml,
         loading: false,
@@ -6514,8 +6588,12 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
 
     const source = convertPreviewModal.source;
     const targetDocumentKind = convertPreviewModal.targetDocumentKind;
+    const conversionOptions = {
+      taxCategoryId: convertPreviewModal.taxCategoryId,
+      priceTaxMode: convertPreviewModal.priceTaxMode,
+    };
     setConvertPreviewModal(null);
-    await executeConvertDocument(source, targetDocumentKind);
+    await executeConvertDocument(source, targetDocumentKind, conversionOptions);
   }
 
   async function openPostConvertPrint(format: '80mm' | 'A4') {
@@ -9949,6 +10027,71 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
                     style={{ width: '100%', height: '100%', border: 'none', background: '#fff' }}
                   />
                 </div>
+                {convertPreviewModal.targetDocumentKind !== 'SALES_ORDER' && (
+                <div style={{ marginTop: '14px', display: 'grid', gap: '9px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Number(lookups?.tax_categories.find((row) => row.id === convertPreviewModal.taxCategoryId)?.rate_percent ?? 0) > 0}
+                      onChange={(event) => setConvertPreviewModal((current) => {
+                        if (!current) {
+                          return current;
+                        }
+
+                        const categories = lookups?.tax_categories ?? [];
+                        const selectedCategory = event.target.checked
+                          ? categories.find((row) => Number(row.rate_percent) > 0)
+                          : categories.find((row) => Number(row.rate_percent) === 0);
+
+                        return {
+                          ...current,
+                          taxCategoryId: selectedCategory?.id ?? current.taxCategoryId,
+                          priceTaxMode: event.target.checked ? current.priceTaxMode : 'INCLUSIVE',
+                        };
+                      })}
+                    />
+                    IGV gravado
+                  </label>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      color: '#334155',
+                      cursor: Number(lookups?.tax_categories.find((row) => row.id === convertPreviewModal.taxCategoryId)?.rate_percent ?? 0) > 0 ? 'pointer' : 'not-allowed',
+                      opacity: Number(lookups?.tax_categories.find((row) => row.id === convertPreviewModal.taxCategoryId)?.rate_percent ?? 0) > 0 ? 1 : 0.6,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={convertPreviewModal.priceTaxMode === 'INCLUSIVE'}
+                      disabled={Number(lookups?.tax_categories.find((row) => row.id === convertPreviewModal.taxCategoryId)?.rate_percent ?? 0) <= 0}
+                      onChange={(event) => setConvertPreviewModal((current) => current
+                        ? { ...current, priceTaxMode: event.target.checked ? 'INCLUSIVE' : 'EXCLUSIVE' }
+                        : current)}
+                    />
+                    Los precios incluyen IGV
+                  </label>
+                </div>
+                )}
+                {convertPreviewModal.targetDocumentKind !== 'SALES_ORDER' && conversionPreviewTotals && (
+                  <div style={{ marginTop: '14px', padding: '12px 14px', border: '1px solid #bfdbfe', borderRadius: '10px', background: '#eff6ff' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                      <strong style={{ color: '#1e3a8a', fontSize: '13px' }}>Resumen antes de convertir</strong>
+                      <span style={{ color: '#475569', fontSize: '12px' }}>
+                        {conversionPreviewTotals.isTaxable ? 'IGV gravado' : 'Exonerado / no gravado'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px 18px', fontSize: '13px', color: '#334155' }}>
+                      <span>Subtotal <strong>{convertPreviewModal.details.currencySymbol} {conversionPreviewTotals.subtotal.toFixed(2)}</strong></span>
+                      <span>IGV <strong>{convertPreviewModal.details.currencySymbol} {conversionPreviewTotals.tax.toFixed(2)}</strong></span>
+                      <span>Descuento <strong>{convertPreviewModal.details.currencySymbol} {conversionPreviewTotals.discount.toFixed(2)}</strong></span>
+                      <span style={{ color: '#1e3a8a' }}>Total <strong>{convertPreviewModal.details.currencySymbol} {conversionPreviewTotals.total.toFixed(2)}</strong></span>
+                    </div>
+                  </div>
+                )}
               </>
             )}
 

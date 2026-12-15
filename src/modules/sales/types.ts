@@ -169,6 +169,8 @@ export type ManualSunatConfirmPayload = {
 
 export type ConvertCommercialDocumentPayload = {
   target_document_kind: 'INVOICE' | 'RECEIPT' | 'SALES_ORDER';
+  tax_category_id?: number | null;
+  price_tax_mode?: 'EXCLUSIVE' | 'INCLUSIVE';
   series?: string;
   issue_at?: string;
   due_at?: string;
