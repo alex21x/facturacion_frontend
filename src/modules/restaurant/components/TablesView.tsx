@@ -383,7 +383,7 @@ export function TablesView({ accessToken, branchId }: Props) {
                           <div className="restaurant-table-card__head">
                             <div>
                               <p className="restaurant-table-card__code">{row.code}</p>
-                              <h4>{row.name}</h4>
+                              {row.name.trim().toUpperCase() !== row.code.trim().toUpperCase() && <h4>{row.name}</h4>}
                             </div>
                             <span className={tableStatusBadgeClass(row.status)}>{STATUS_LABEL[row.status]}</span>
                           </div>

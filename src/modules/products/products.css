@@ -95,6 +95,65 @@
   gap: 8px;
 }
 
+.master-card-heading {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+}
+
+.master-card-heading h5 {
+  margin-bottom: 0;
+}
+
+.master-card-description {
+  color: #8a8072;
+  font-size: 0.76rem;
+}
+
+.master-admin-create {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.master-admin-create input {
+  min-width: 0;
+  flex: 1;
+  min-height: 36px;
+  border: 1px solid #d8cbb4;
+  border-radius: 7px;
+  background: #fff;
+  color: #51493c;
+  padding: 7px 9px;
+  font-size: 0.82rem;
+}
+
+.master-admin-create input:focus {
+  border-color: #a98b5c;
+  outline: 2px solid rgba(169, 139, 92, 0.16);
+}
+
+.master-admin-create button {
+  min-width: 68px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 7px;
+  background: #6e8c70;
+  color: #fff;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.master-admin-create button:hover:not(:disabled) {
+  background: #557055;
+}
+
+.master-admin-create button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .products-summary-strip article {
   border: 1px solid #d9d5cb;
   background: linear-gradient(180deg, #fcfcf9, #f4f4ef);
@@ -129,6 +188,35 @@
   color: #6f6657;
 }
 
+.products-edit-mode-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #dfd1b8;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #756b5d;
+  padding: 9px 11px;
+  font-size: 0.78rem;
+}
+
+.products-edit-mode-switch button {
+  flex-shrink: 0;
+  border: 1px solid #b9a37e;
+  border-radius: 6px;
+  background: #fff;
+  color: #695638;
+  cursor: pointer;
+  padding: 7px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.products-edit-mode-switch button:hover {
+  background: #f6eddc;
+}
+
 .products-form-stepper {
   display: flex;
   gap: 8px;
@@ -136,6 +224,9 @@
 }
 
 .products-form-stepper button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 1px solid #cfc6b4;
   background: #f7f4ed;
   color: #5f5648;
@@ -145,9 +236,25 @@
   font-weight: 700;
 }
 
+.products-form-stepper button strong {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #e5ddce;
+  color: #665b4b;
+  font-size: 0.7rem;
+}
+
 .products-form-stepper button.active {
   border-color: #6e8c70;
   background: #6e8c70;
+  color: #fff;
+}
+
+.products-form-stepper button.active strong {
+  background: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
 
@@ -363,6 +470,20 @@
   .products-master-field {
     padding: 7px;
   }
+
+  .masters-admin-heading {
+    display: block;
+  }
+
+  .masters-admin-guide {
+    display: inline-block;
+    margin-top: 12px;
+  }
+
+  .products-edit-mode-switch {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
 
 /* Masters Admin Panel */
@@ -372,6 +493,46 @@
   border-radius: 14px;
   padding: 24px;
   margin-top: 14px;
+}
+
+.masters-admin-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.masters-admin-eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: #8a7552;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.masters-admin-heading h4 {
+  margin-bottom: 6px;
+}
+
+.masters-admin-heading p {
+  max-width: 680px;
+  margin: 0;
+  color: #756b5d;
+  font-size: 0.86rem;
+}
+
+.masters-admin-guide {
+  flex-shrink: 0;
+  border: 1px solid #d7c39d;
+  border-radius: 999px;
+  background: #fff8e8;
+  color: #765d32;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-weight: 800;
 }
 
 .product-masters-admin h4 {

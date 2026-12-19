@@ -24,6 +24,8 @@ type Props = {
   branchId: number | null;
   warehouseId: number | null;
   cashRegisterId: number | null;
+  currentUserRoleCode?: string | null;
+  currentUserRoleProfile?: string | null;
 };
 
 const STATUS_LABELS: Record<ComandaKitchenStatus, string> = {
@@ -81,7 +83,14 @@ function timeAgo(isoStr: string): string {
   return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
 
-export function ComandasView({ accessToken, branchId, warehouseId, cashRegisterId }: Props) {
+export function ComandasView({
+  accessToken,
+  branchId,
+  warehouseId,
+  cashRegisterId,
+  currentUserRoleCode,
+  currentUserRoleProfile,
+}: Props) {
   const [rows, setRows] = useState<ComandaRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -135,6 +144,15 @@ export function ComandasView({ accessToken, branchId, warehouseId, cashRegisterI
   // Ticker for time-ago refresh (every minute)
   const [tick, setTick] = useState(0);
   const loadRef = useRef<() => void>(() => {});
+
+  const normalizedRoleCode = (currentUserRoleCode ?? '').toUpperCase();
+  const normalizedRoleProfile = (currentUserRoleProfile ?? '').toUpperCase();
+  const isAdminUser = normalizedRoleCode.includes('ADMIN');
+  const isCashierUser = normalizedRoleProfile === 'CASHIER'
+    || normalizedRoleCode.includes('CAJA')
+    || normalizedRoleCode.includes('CAJER')
+    || normalizedRoleCode.includes('CASHIER');
+  const canCheckoutOrders = !sellerToCashierMode || isCashierUser || isAdminUser;
 
   const summary = useMemo(() => {
     return {
@@ -191,6 +209,7 @@ export function ComandasView({ accessToken, branchId, warehouseId, cashRegisterI
         branchId,
         status: statusFilter,
         search,
+        perPage: 50,
       });
       setRows(res.data ?? []);
       setLastRefreshed(new Date());
@@ -242,6 +261,12 @@ export function ComandasView({ accessToken, branchId, warehouseId, cashRegisterI
   }, [accessToken, branchId]);
 
   // Load cobros when tab becomes active or branchId changes
+  useEffect(() => {
+    if (!canCheckoutOrders && activeTab === 'cobros') {
+      setActiveTab('comandas');
+    }
+  }, [activeTab, canCheckoutOrders]);
+
   useEffect(() => {
     if (activeTab === 'cobros') {
       void loadCobros();
@@ -733,18 +758,20 @@ export function ComandasView({ accessToken, branchId, warehouseId, cashRegisterI
             >
               Comandas
             </button>
-            <button
-              type="button"
-              style={{
-                padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600,
-                background: activeTab === 'cobros' ? '#fff' : 'transparent',
-                color: activeTab === 'cobros' ? '#3d3530' : '#9a8a7d',
-                boxShadow: activeTab === 'cobros' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
-              }}
-              onClick={() => setActiveTab('cobros')}
-            >
-              Cobros del turno
-            </button>
+            {canCheckoutOrders && (
+              <button
+                type="button"
+                style={{
+                  padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600,
+                  background: activeTab === 'cobros' ? '#fff' : 'transparent',
+                  color: activeTab === 'cobros' ? '#3d3530' : '#9a8a7d',
+                  boxShadow: activeTab === 'cobros' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+                }}
+                onClick={() => setActiveTab('cobros')}
+              >
+                Cobros del turno
+              </button>
+            )}
           </div>
           {activeTab === 'comandas' && (
           <span className="restaurant-toolbar__context" style={{ fontSize: '0.76rem', color: '#7a6f63' }}>
@@ -1220,7 +1247,7 @@ export function ComandasView({ accessToken, branchId, warehouseId, cashRegisterI
                           Marcar listo
                         </button>
                       )}
-                      {(row.kitchen_status === 'READY' || row.kitchen_status === 'SERVED') && (
+                      {canCheckoutOrders && (row.kitchen_status === 'READY' || row.kitchen_status === 'SERVED') && (
                         <button
                           type="button"
                           className="restaurant-stage-btn restaurant-stage-btn--served"

@@ -139,3 +139,9 @@ description: "Use when: building features, fixing bugs, or adding new capabiliti
    - Agregar `verticalLabels: { RESTAURANT: { ... } }` en el ítem de menú existente.
 4. **Rutas backend nuevas:** Agregar en `routes/api.php` dentro del grupo RBAC correspondiente.
 5. **Propagación de ramas:** Aplicar en `cambios-generales` → propagar a `docker-multi-entorno` y `railway`.
+
+## Validación del frontend
+
+- No ejecutar `npm run build`, `npm run build:admin` ni generar `dist/` para validaciones rutinarias, salvo solicitud explícita del usuario.
+- Preferir validaciones estáticas y focalizadas, como `tsc --noEmit` o el lint configurado, sin producir artefactos persistentes.
+- Si una compilación fue solicitada explícitamente, retirar los artefactos generados que no formen parte del cambio antes de finalizar.

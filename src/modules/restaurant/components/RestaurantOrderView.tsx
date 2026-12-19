@@ -341,6 +341,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
 
   // ── active orders ─────────────────────────────────────────────────────────
   const [orders, setOrders] = useState<RestaurantOrderRow[]>([]);
+  const [lastRegisteredOrder, setLastRegisteredOrder] = useState<RestaurantOrderRow | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersPanelReady, setOrdersPanelReady] = useState(false);
   const [loadingOrderDetailId, setLoadingOrderDetailId] = useState<number | null>(null);
@@ -732,6 +733,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
 
   // ── cart helpers ──────────────────────────────────────────────────────────
   const igvRate = lookups?.active_igv_rate_percent ?? 18;
+  const taxPresentationEnabled = quickSaleEnabled && quickSaleDocumentKind !== 'SALES_ORDER';
 
   async function ensureFeaturedProductsLoaded() {
     if (featuredProductsLoaded || loadingProducts) {
@@ -756,8 +758,8 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
   function computeLinePricing(quantity: number, displayedUnitPrice: number, taxRate: number) {
     const safeQty = normalizeOrderQuantity(quantity);
     const safeDisplayed = Math.max(0, Number(displayedUnitPrice) || 0);
-    const safeRate = Math.max(0, Number(taxRate) || 0);
-    const pricesIncludeIgv = restaurantPriceIncludesIgv;
+    const safeRate = taxPresentationEnabled ? Math.max(0, Number(taxRate) || 0) : 0;
+    const pricesIncludeIgv = taxPresentationEnabled && restaurantPriceIncludesIgv;
 
     if (pricesIncludeIgv) {
       const grossTotal = roundCurrency(safeQty * safeDisplayed);
@@ -788,7 +790,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
 
   function toDisplayedUnitPrice(unitPrice: number, taxTotal: number, total: number, quantity: number) {
     const safeQty = normalizeOrderQuantity(quantity);
-    if (restaurantPriceIncludesIgv) {
+    if (taxPresentationEnabled && restaurantPriceIncludesIgv) {
       const safeUnit = Math.max(0, Number(unitPrice) || 0);
       const safeTax = Math.max(0, Number(taxTotal) || 0);
       const safeTotal = Math.max(0, Number(total) || 0);
@@ -833,7 +835,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
         unit_price: Number(product.sale_price) || 0,
         unit_id: product.unit_id ?? null,
         tax_type: 'IGV',
-        tax_rate: igvRate,
+        tax_rate: taxPresentationEnabled ? igvRate : 0,
       };
 
       return [...prev, item];
@@ -896,7 +898,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
       unit_price: toDisplayedUnitPrice(item.unit_price, item.tax_total, item.total, item.quantity),
       unit_id: item.unit_id,
       tax_type: 'IGV',
-      tax_rate: igvRate,
+      tax_rate: taxPresentationEnabled ? igvRate : 0,
     })));
     setMessage('');
     setLoadingOrderDetailId(null);
@@ -1095,6 +1097,9 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
             total: item.total,
           })),
         });
+
+        const registeredOrder = await fetchRestaurantOrderDetail(accessToken, createdOrder.id);
+        setLastRegisteredOrder(registeredOrder);
 
         if (quickSaleEnabled) {
           setQuickSaleKindByOrder((prev) => ({
@@ -1373,7 +1378,9 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
                 <div className={`ro-product-preview-panel ${productPreviewOpen ? 'is-open' : ''}`}>
                     <div className="ro-product-preview-head">
                       <strong>{productSearch.trim().length >= 2 ? 'Resultados de búsqueda' : 'Catálogo de productos'}</strong>
-                      <span>{restaurantPriceIncludesIgv ? 'IGV incluido' : 'IGV no incluido'}</span>
+                      {taxPresentationEnabled && (
+                        <span>{restaurantPriceIncludesIgv ? 'IGV incluido' : 'IGV no incluido'}</span>
+                      )}
                     </div>
 
                     {/* Category filter chips */}
@@ -1419,7 +1426,9 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
                                 {resolveMenuTypeLabel(p)}
                               </small>
                               {formatCurrency(p.sale_price)}
-                              <small>{restaurantPriceIncludesIgv ? ' inc. IGV' : ' + IGV'}</small>
+                              {taxPresentationEnabled && (
+                                <small>{restaurantPriceIncludesIgv ? ' inc. IGV' : ' + IGV'}</small>
+                              )}
                             </em>
                           </button>
                         ))}
@@ -1492,7 +1501,7 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
                   ))}
 
                   <div className="ro-cart-footer">
-                    <span>Total estimado (c/IGV) · Cantidad entera</span>
+                    <span>{taxPresentationEnabled ? 'Total estimado (c/IGV)' : 'Total del pedido'} · Cantidad entera</span>
                     <strong>{formatCurrency(cartTotal)}</strong>
                   </div>
                 </div>
@@ -1528,6 +1537,31 @@ export function RestaurantOrderView({ accessToken, branchId, warehouseId, cashRe
 
         {/* ── Right: Active Orders ─────────────────────────────────────────── */}
         <div className="ro-orders-panel">
+          {lastRegisteredOrder && (
+            <div className="ro-last-order">
+              <div className="ro-last-order__heading">
+                <div>
+                  <span className="ro-last-order__eyebrow">Pedido registrado</span>
+                  <strong>{lastRegisteredOrder.table_label || 'Pedido para llevar'}</strong>
+                  <span>
+                    {lastRegisteredOrder.series}-{String(lastRegisteredOrder.number).padStart(6, '0')} · {formatCurrency(lastRegisteredOrder.total)}
+                  </span>
+                </div>
+                <button type="button" className="restaurant-ghost-btn" onClick={() => setLastRegisteredOrder(null)}>
+                  Ocultar
+                </button>
+              </div>
+              <ul className="ro-last-order__items">
+                {(lastRegisteredOrder.items ?? []).map((item) => (
+                  <li key={`${lastRegisteredOrder.id}-${item.line_no}`}>
+                    <span>{item.quantity} × {item.description}</span>
+                    <strong>{formatCurrency(item.total)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <p className="ro-last-order__status">El pedido quedó enviado y ahora puede ser visto por cocina y Caja POS.</p>
+            </div>
+          )}
           {!ordersPanelReady ? (
             <div className="restaurant-empty-state ro-orders-panel--loading">
               <strong>Cargando panel de pedidos...</strong>

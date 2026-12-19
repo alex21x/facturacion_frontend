@@ -1598,6 +1598,7 @@ export type PaymentMethodBreakdown = {
   payment_method_id: number;
   payment_method_code: string;
   payment_method_name: string;
+  is_cash_payment?: boolean;
   document_count: number;
   total_amount: number;
 };
@@ -1690,7 +1691,11 @@ function resolveCashMovementLabel(movement: CashReportMovement, origin: 'manual'
   return origin === 'sales' ? `${base} por venta` : `${base} manual`;
 }
 
-function isCashPaymentMethodName(value: string | null | undefined): boolean {
+function isCashPaymentMethodName(value: string | null | undefined, isCashPayment?: boolean): boolean {
+  if (typeof isCashPayment === 'boolean') {
+    return isCashPayment;
+  }
+
   const normalized = String(value ?? '').trim().toLowerCase();
   if (!normalized) {
     return false;
@@ -1912,7 +1917,7 @@ export function buildCashReportHtml80mm(
     .filter((m) => m.movement_type === 'OUT')
     .reduce((s, m) => s + resolveCashMovementAmount(m.amount), 0);
   const salesCashInTotal = data.paymentMethodBreakdown
-    .filter((pm) => isCashPaymentMethodName(pm.payment_method_name))
+    .filter((pm) => isCashPaymentMethodName(pm.payment_method_name, pm.is_cash_payment))
     .reduce((sum, pm) => sum + Number(pm.total_amount || 0), 0);
   const effectiveCashTotal = data.openingBalance + manualInTotal - manualOutTotal + salesCashInTotal;
   const renderMovementRows = (rows: CashReportMovement[], origin: 'manual' | 'sales') => rows.length > 0
@@ -2049,6 +2054,7 @@ export function buildCashReportHtmlA4(
 ): string {
   const isEmbedded = options?.embedded === true;
   const showNetMargin = data.showNetMargin === true;
+  const showMarginBreakdown = showNetMargin;
   const company = resolvePrintableCompanyProfile(data);
   const companyTitle = String(company.tradeName || company.legalName || 'SISTEMA FACTURACION').trim() || 'SISTEMA FACTURACION';
   const companyTaxId = String(company.taxId || '').trim();
@@ -2138,8 +2144,8 @@ export function buildCashReportHtmlA4(
         <td>${escapeHtml(row.documentNumber)}</td>
         ${data.showVehicleInfo ? `<td class="cash-vehicle-cell"><div><b>Placa:</b> ${escapeHtml(row.vehiclePlate)}</div><div><b>Marca:</b> ${escapeHtml(row.vehicleBrand)}</div><div><b>Modelo:</b> ${escapeHtml(row.vehicleModel)}</div></td>` : ''}
         <td class="ta-r">S/ ${formatMoney(row.grossAmount)}</td>
-        ${showNetMargin ? `<td class="ta-r" style="color:${row.marginAmount >= 0 ? '#0f766e' : '#dc2626'}">S/ ${formatMoney(row.marginAmount)}</td>` : ''}
-        <td class="ta-r" style="color:${row.marginAmountCommercial >= 0 ? '#0369a1' : '#dc2626'}">S/ ${formatMoney(row.marginAmountCommercial)}</td>
+        ${showMarginBreakdown ? `<td class="ta-r" style="color:${row.marginAmount >= 0 ? '#0f766e' : '#dc2626'}">S/ ${formatMoney(row.marginAmount)}</td>` : ''}
+        ${showMarginBreakdown ? `<td class="ta-r" style="color:${row.marginAmountCommercial >= 0 ? '#0369a1' : '#dc2626'}">S/ ${formatMoney(row.marginAmountCommercial)}</td>` : ''}
       </tr>`,
     )
     .join('');
@@ -2160,7 +2166,7 @@ export function buildCashReportHtmlA4(
     .filter((m) => m.movement_type === 'OUT')
     .reduce((s, m) => s + resolveCashMovementAmount(m.amount), 0);
   const salesCashInTotal = data.paymentMethodBreakdown
-    .filter((pm) => isCashPaymentMethodName(pm.payment_method_name))
+    .filter((pm) => isCashPaymentMethodName(pm.payment_method_name, pm.is_cash_payment))
     .reduce((sum, pm) => sum + Number(pm.total_amount || 0), 0);
   const effectiveCashTotal = data.openingBalance + manualInTotal - manualOutTotal + salesCashInTotal;
   const renderMovementRows = (rows: CashReportMovement[], origin: 'manual' | 'sales') => rows.length > 0
@@ -2235,8 +2241,8 @@ export function buildCashReportHtmlA4(
             <article class="metric"><span>Total efectivo</span><strong>S/ ${formatMoney(effectiveCashTotal)}</strong></article>
             <article class="metric"><span>Saldo real</span><strong>S/ ${formatMoney(data.closingBalance)}</strong></article>
             <article class="metric"><span>Diferencia</span><strong style="color:${data.difference >= 0 ? '#059669' : '#dc2626'}">${data.difference > 0 ? '+' : ''}S/ ${formatMoney(data.difference)}</strong></article>
-            ${showNetMargin ? `<article class="metric"><span>Margen neto</span><strong style="color:${totalProductMargin >= 0 ? '#0f766e' : '#dc2626'}">S/ ${formatMoney(totalProductMargin)}</strong></article>` : ''}
-            <article class="metric"><span>Margen comercial</span><strong style="color:${totalProductMarginCommercial >= 0 ? '#0369a1' : '#dc2626'}">S/ ${formatMoney(totalProductMarginCommercial)}</strong></article>
+            ${showMarginBreakdown ? `<article class="metric"><span>Margen neto</span><strong style="color:${totalProductMargin >= 0 ? '#0f766e' : '#dc2626'}">S/ ${formatMoney(totalProductMargin)}</strong></article>` : ''}
+            ${showMarginBreakdown ? `<article class="metric"><span>Margen comercial</span><strong style="color:${totalProductMarginCommercial >= 0 ? '#0369a1' : '#dc2626'}">S/ ${formatMoney(totalProductMarginCommercial)}</strong></article>` : ''}
           </div>
 
           <div class="section">
@@ -2254,10 +2260,10 @@ export function buildCashReportHtmlA4(
           <div class="section">
             <div class="section-title">Productos vendidos en la sesion</div>
             <table class="cash-products-table">
-              <thead><tr><th style="width:${data.showVehicleInfo ? '17%' : '22%'}">Producto</th><th style="width:${data.showVehicleInfo ? '11%' : '12%'}">Solicita / Emite</th><th style="width:${data.showVehicleInfo ? '9%' : '10%'}">Tipo de pago</th><th class="ta-c" style="width:5%">Unidad</th><th class="ta-r" style="width:${data.showVehicleInfo ? '6%' : '7%'}">Cantidad</th><th style="width:${data.showVehicleInfo ? '9%' : '9%'}">Tipo comprobante</th><th style="width:${data.showVehicleInfo ? '9%' : '9%'}">Serie-correlativo</th>${data.showVehicleInfo ? '<th style="width:13%">Vehículo</th>' : ''}<th class="ta-r" style="width:${data.showVehicleInfo ? '7%' : '9%'}">Total venta</th>${showNetMargin ? `<th class="ta-r" style="width:${data.showVehicleInfo ? '6%' : '8%'}">M. neto</th>` : ''}<th class="ta-r" style="width:${data.showVehicleInfo ? '6%' : '8%'}">M. comercial</th></tr></thead>
+              <thead><tr><th style="width:${data.showVehicleInfo ? '17%' : '22%'}">Producto</th><th style="width:${data.showVehicleInfo ? '11%' : '12%'}">Solicita / Emite</th><th style="width:${data.showVehicleInfo ? '9%' : '10%'}">Tipo de pago</th><th class="ta-c" style="width:5%">Unidad</th><th class="ta-r" style="width:${data.showVehicleInfo ? '6%' : '7%'}">Cantidad</th><th style="width:${data.showVehicleInfo ? '9%' : '9%'}">Tipo comprobante</th><th style="width:${data.showVehicleInfo ? '9%' : '9%'}">Serie-correlativo</th>${data.showVehicleInfo ? '<th style="width:13%">Vehículo</th>' : ''}<th class="ta-r" style="width:${data.showVehicleInfo ? '7%' : '9%'}">Total venta</th>${showMarginBreakdown ? `<th class="ta-r" style="width:${data.showVehicleInfo ? '6%' : '8%'}">M. neto</th><th class="ta-r" style="width:${data.showVehicleInfo ? '6%' : '8%'}">M. comercial</th>` : ''}</tr></thead>
               <tbody>
-                ${productRows || `<tr><td colspan="${showNetMargin ? (data.showVehicleInfo ? '11' : '10') : (data.showVehicleInfo ? '10' : '9')}" class="ta-c">Sin productos vendidos en la sesion</td></tr>`}
-                <tr class="total-row"><td colspan="4">Total general</td><td class="ta-r">${totalProductQty.toFixed(3)}</td><td colspan="${data.showVehicleInfo ? '3' : '2'}"></td><td class="ta-r">S/ ${formatMoney(totalProductGross)}</td>${showNetMargin ? `<td class="ta-r">S/ ${formatMoney(totalProductMargin)}</td>` : ''}<td class="ta-r">S/ ${formatMoney(totalProductMarginCommercial)}</td></tr>
+                ${productRows || `<tr><td colspan="${showMarginBreakdown ? (data.showVehicleInfo ? '11' : '10') : (data.showVehicleInfo ? '9' : '8')}" class="ta-c">Sin productos vendidos en la sesion</td></tr>`}
+                <tr class="total-row"><td colspan="4">Total general</td><td class="ta-r">${totalProductQty.toFixed(3)}</td><td colspan="${data.showVehicleInfo ? '3' : '2'}"></td><td class="ta-r">S/ ${formatMoney(totalProductGross)}</td>${showMarginBreakdown ? `<td class="ta-r">S/ ${formatMoney(totalProductMargin)}</td><td class="ta-r">S/ ${formatMoney(totalProductMarginCommercial)}</td>` : ''}</tr>
               </tbody>
             </table>
           </div>

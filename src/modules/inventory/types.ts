@@ -1,6 +1,7 @@
 export type InventoryProduct = {
   id: number;
   unit_id: number | null;
+  category_id: number | null;
   sku: string | null;
   barcode: string | null;
   name: string;

@@ -16,6 +16,7 @@ type ProductLookup = {
   code?: string;
   name: string;
   sunat_uom_code?: string | null;
+  status?: number;
 };
 
 type ProductCommercialFeatures = {
@@ -89,7 +90,7 @@ type ProductMasterEntry = {
   status: number;
 };
 
-type MasterKind = 'line' | 'brand' | 'location' | 'warranty';
+type MasterKind = 'category' | 'line' | 'brand' | 'location' | 'warranty';
 
 type ProductFormState = {
   sku: string;
@@ -229,6 +230,7 @@ async function fetchProductLookups(accessToken: string): Promise<{
 }
 
 async function fetchProductMasters(accessToken: string): Promise<{
+  categories: ProductMasterEntry[];
   lines: ProductMasterEntry[];
   brands: ProductMasterEntry[];
   locations: ProductMasterEntry[];
@@ -330,12 +332,13 @@ export function ProductsView({
   const [rows, setRows] = useState<InventoryProduct[]>([]);
   const [stockByProductId, setStockByProductId] = useState<Map<number, number>>(new Map());
   const [units, setUnits] = useState<ProductLookup[]>([]);
-  const [categories, setCategories] = useState<ProductLookup[]>([]);
+  const [categories, setCategories] = useState<ProductMasterEntry[]>([]);
   const [lines, setLines] = useState<ProductMasterEntry[]>([]);
   const [brands, setBrands] = useState<ProductMasterEntry[]>([]);
   const [locations, setLocations] = useState<ProductMasterEntry[]>([]);
   const [warranties, setWarranties] = useState<ProductMasterEntry[]>([]);
   const [newLineName, setNewLineName] = useState('');
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [newBrandName, setNewBrandName] = useState('');
   const [newLocationName, setNewLocationName] = useState('');
   const [newWarrantyName, setNewWarrantyName] = useState('');
@@ -351,6 +354,7 @@ export function ProductsView({
   const [searchActiveIndex, setSearchActiveIndex] = useState(-1);
   const [status, setStatus] = useState<'all' | '1' | '0'>('1');
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editMode, setEditMode] = useState<'quick' | 'advanced'>('quick');
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
   const [stockTraceability, setStockTraceability] = useState<ProductStockTraceabilityState>({
     qty: '0',
@@ -479,9 +483,10 @@ export function ProductsView({
       setRows(data);
       setStockByProductId(new Map(stockRows.map((row) => [row.product_id, Number(row.stock ?? 0)])));
       setUnits(lookups.units ?? []);
-      setCategories(lookups.categories ?? []);
+      setCategories((lookups.categories ?? []).map((row) => ({ ...row, status: Number(row.status ?? 1) })));
       setCanManageProducts(lookups.permissions?.can_manage_products !== false);
       setCanManageProductMasters(lookups.permissions?.can_manage_product_masters !== false);
+      setCategories(masters.categories ?? []);
       setLines(masters.lines ?? []);
       setBrands(masters.brands ?? []);
       setLocations(masters.locations ?? []);
@@ -569,6 +574,7 @@ export function ProductsView({
       : EMPTY_FORM;
 
     setEditingId(null);
+    setEditMode('quick');
     setForm(nextForm);
     setStockTraceability({
       qty: '0',
@@ -589,6 +595,7 @@ export function ProductsView({
     setShowFormModal(true);
     setFormStep(1);
     setEditingId(null);
+    setEditMode('quick');
     setForm((prev) => ({ ...EMPTY_FORM, product_nature: nature, unit_id: prev.unit_id, category_id: prev.category_id }));
     setStockTraceability({
       qty: '0',
@@ -636,6 +643,7 @@ export function ProductsView({
     setShowFormModal(true);
     setFormStep(1);
     setEditingId(null);
+    setEditMode('quick');
     setForm(EMPTY_FORM);
     setStockTraceability({
       qty: '0',
@@ -649,13 +657,14 @@ export function ProductsView({
     setShowFormModal(true);
     setFormStep(1);
     setEditingId(row.id);
+    setEditMode('quick');
     setUiTab('catalogo');
     setForm({
       sku: row.sku ?? '',
       barcode: row.barcode ?? '',
       name: row.name,
       unit_id: row.unit_id,
-      category_id: null,
+      category_id: row.category_id ?? null,
       line_id: row.line_id ?? null,
       brand_id: row.brand_id ?? null,
       location_id: row.location_id ?? null,
@@ -689,7 +698,7 @@ export function ProductsView({
       barcode: row.barcode ?? '',
       name: row.name,
       unit_id: row.unit_id,
-      category_id: null,
+      category_id: row.category_id ?? null,
       line_id: row.line_id ?? null,
       brand_id: row.brand_id ?? null,
       location_id: row.location_id ?? null,
@@ -893,7 +902,8 @@ export function ProductsView({
       return;
     }
 
-    const kindLabels: Record<'line' | 'brand' | 'location' | 'warranty', string> = {
+    const kindLabels: Record<MasterKind, string> = {
+      category: 'Categoría',
       line: 'Línea',
       brand: 'Marca',
       location: 'Ubicación',
@@ -929,6 +939,7 @@ export function ProductsView({
       }
 
       const masters = await fetchProductMasters(accessToken);
+      setCategories(masters.categories ?? []);
       setLines(masters.lines ?? []);
       setBrands(masters.brands ?? []);
       setLocations(masters.locations ?? []);
@@ -971,6 +982,7 @@ export function ProductsView({
       });
 
       const masters = await fetchProductMasters(accessToken);
+      setCategories(masters.categories ?? []);
       setLines(masters.lines ?? []);
       setBrands(masters.brands ?? []);
       setLocations(masters.locations ?? []);
@@ -1022,31 +1034,6 @@ export function ProductsView({
         setMessage('Producto actualizado correctamente.');
         if (isRestaurant) {
           await refreshProductCatalog();
-          setRows((prev) => prev.map((row) => (
-            row.id === editingId
-              ? {
-                  ...row,
-                  sku: form.sku.trim() || null,
-                  barcode: form.barcode.trim() || null,
-                  name: form.name.trim(),
-                  unit_id: form.unit_id,
-                  sale_price: String(form.sale_price),
-                  cost_price: String(form.cost_price),
-                  is_stockable: form.is_stockable,
-                  lot_tracking: form.lot_tracking,
-                  has_expiration: form.has_expiration,
-                  status: form.status,
-                  product_nature: form.product_nature,
-                  sunat_code: form.sunat_code.trim() || null,
-                  image_url: form.image_url.trim() || null,
-                  seller_commission_percent: String(form.seller_commission_percent),
-                  line_id: form.line_id,
-                  brand_id: form.brand_id,
-                  location_id: form.location_id,
-                  warranty_id: form.warranty_id,
-                }
-              : row
-          )));
         } else {
           await loadProducts();
         }
@@ -1581,13 +1568,125 @@ export function ProductsView({
             <button type="button" className="products-form-modal-close" onClick={() => resetForm()}>✕</button>
             <form className="grid-form entity-editor products-editor products-modal-editor" onSubmit={saveProduct}>
               <h4>{editingId ? `Editar producto #${editingId}` : 'Nuevo producto'}</h4>
+              {editMode === 'quick' ? (
+                <>
+                  <p className="products-form-help products-field-span-full">
+                    {editingId
+                      ? 'Actualiza lo más importante rápidamente. Para modificar todos los datos, abre la edición completa.'
+                      : 'Crea el producto en un solo paso. Los datos avanzados son opcionales y puedes completarlos después.'}
+                  </p>
+                  <div className="products-section-title products-field-span-full">Datos esenciales</div>
+                  <label className="products-field-span-full">
+                    Nombre del producto
+                    <input
+                      value={form.name}
+                      onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                      placeholder={isRestaurant ? 'Ej. Arroz chaufa' : 'Ej. Producto nuevo'}
+                      autoFocus
+                      required
+                    />
+                  </label>
+                  <label>
+                    Precio de venta
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.sale_price}
+                      onChange={(event) => setForm((prev) => ({ ...prev, sale_price: Number(event.target.value) }))}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Unidad de venta
+                    <select
+                      value={form.unit_id ?? ''}
+                      onChange={(event) => setForm((prev) => ({ ...prev, unit_id: event.target.value ? Number(event.target.value) : null }))}
+                      required
+                    >
+                      <option value="">Seleccionar unidad</option>
+                      {units.map((row) => (
+                        <option key={row.id} value={row.id}>{(row.code ?? '').trim()} {row.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Categoría
+                    <select
+                      value={form.category_id ?? ''}
+                      onChange={(event) => setForm((prev) => ({ ...prev, category_id: event.target.value ? Number(event.target.value) : null }))}
+                    >
+                      <option value="">Sin categoría</option>
+                      {categories.filter((row) => row.status === 1).map((row) => (
+                        <option key={row.id} value={row.id}>{row.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Tipo de producto
+                    <select
+                      value={form.product_nature}
+                      onChange={(event) => setForm((prev) => ({ ...prev, product_nature: event.target.value as 'PRODUCT' | 'SUPPLY' }))}
+                    >
+                      <option value="PRODUCT">{isRestaurant ? 'Plato o bebida' : 'Producto'}</option>
+                      <option value="SUPPLY">Insumo</option>
+                    </select>
+                  </label>
+                  {editingId && (
+                    <label>
+                      Estado
+                      <select
+                        value={form.status}
+                        onChange={(event) => setForm((prev) => ({ ...prev, status: Number(event.target.value) }))}
+                      >
+                        <option value={1}>Activo</option>
+                        <option value={0}>Inactivo</option>
+                      </select>
+                    </label>
+                  )}
+                  <label className="products-field-span-full">
+                    Imagen (opcional)
+                    <input
+                      value={form.image_url}
+                      maxLength={500}
+                      placeholder="Pega una URL de imagen si la tienes"
+                      onChange={(event) => setForm((prev) => ({ ...prev, image_url: event.target.value }))}
+                    />
+                  </label>
+                  <div className="products-edit-mode-switch products-field-span-full">
+                    <span>
+                      {editingId
+                        ? '¿Necesitas modificar SKU, stock, trazabilidad u otros datos?'
+                        : '¿Necesitas registrar SKU, clasificación, stock o trazabilidad desde ahora?'}
+                    </span>
+                    <button type="button" onClick={() => { setEditMode('advanced'); setFormStep(1); }}>
+                      {editingId ? 'Editar datos completos' : 'Completar datos avanzados'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
               <p className="products-form-help products-field-span-full">
-                Completa primero la información base y luego la clasificación comercial.
+                {editingId
+                  ? 'Estás en la edición completa. Sigue las etapas solo si necesitas modificar información avanzada.'
+                  : 'Estás completando la ficha avanzada. Puedes guardar ahora o regresar a la creación rápida.'}
               </p>
+              <div className="products-edit-mode-switch products-field-span-full">
+                <span>{editingId ? 'Para cambios habituales puedes volver al modo simple.' : 'Los datos avanzados son opcionales.'}</span>
+                <button type="button" onClick={() => setEditMode('quick')}>
+                  {editingId ? 'Volver a edición rápida' : 'Volver a creación rápida'}
+                </button>
+              </div>
               <div className="products-form-stepper products-field-span-full">
-                <button type="button" className={formStep === 1 ? 'active' : ''} onClick={() => setFormStep(1)}>1. Identificación</button>
-                <button type="button" className={formStep === 2 ? 'active' : ''} onClick={() => setFormStep(2)}>2. Clasificación</button>
-                <button type="button" className={formStep === 3 ? 'active' : ''} onClick={() => setFormStep(3)}>3. Precios y cierre</button>
+                <button type="button" className={formStep === 1 ? 'active' : ''} onClick={() => setFormStep(1)}>
+                  <strong>1</strong><span>Identificación</span>
+                </button>
+                <button type="button" className={formStep === 2 ? 'active' : ''} onClick={() => setFormStep(2)}>
+                  <strong>2</strong><span>Clasificación</span>
+                </button>
+                <button type="button" className={formStep === 3 ? 'active' : ''} onClick={() => setFormStep(3)}>
+                  <strong>3</strong><span>Precios y cierre</span>
+                </button>
               </div>
               {hasInactiveSelectedMaster && (
                 <p className="notice products-field-span-full" style={{ marginTop: '-2px' }}>
@@ -1639,6 +1738,38 @@ export function ProductsView({
                   ))}
                 </select>
               </label>
+              <div className="master-quick-add">
+                <input
+                  placeholder="Nueva categoría..."
+                  value={newCategoryName}
+                  onChange={(event) => setNewCategoryName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void quickCreateMaster(
+                        'category',
+                        newCategoryName,
+                        setCategories,
+                        'category_id',
+                        () => setNewCategoryName('')
+                      );
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={!canManageProductMasters || masterSavingKind !== null || !newCategoryName.trim()}
+                  onClick={() => void quickCreateMaster(
+                    'category',
+                    newCategoryName,
+                    setCategories,
+                    'category_id',
+                    () => setNewCategoryName('')
+                  )}
+                >
+                  {masterSavingKind === 'category' ? 'Agregando...' : 'Agregar'}
+                </button>
+              </div>
 
               <label>
                 Tipo
@@ -1918,23 +2049,34 @@ export function ProductsView({
         </label>
           </>
         )}
+                </>
+              )}
+
         <div className="entity-actions wide products-modal-actions">
-          {formStep > 1 && (
-            <button type="button" onClick={() => setFormStep((prev) => (Math.max(1, prev - 1) as ProductFormStep))}>
-              Anterior
+          {editingId && editMode === 'advanced' ? (
+            <>
+              {formStep > 1 && (
+                <button type="button" onClick={() => setFormStep((prev) => (Math.max(1, prev - 1) as ProductFormStep))}>
+                  Anterior
+                </button>
+              )}
+              {formStep < 3 && (
+                <button
+                  type="button"
+                  onClick={() => setFormStep((prev) => (Math.min(3, prev + 1) as ProductFormStep))}
+                  disabled={formStep === 1 && !form.name.trim()}
+                >
+                  Siguiente
+                </button>
+              )}
+              {formStep === 3 && (
+                <button type="submit" disabled={loading || !canManageProducts}>Guardar cambios</button>
+              )}
+            </>
+          ) : (
+            <button type="submit" disabled={loading || !canManageProducts || !form.name.trim() || form.unit_id === null}>
+              {loading ? (editingId ? 'Guardando...' : 'Creando...') : (editingId ? 'Guardar cambios' : 'Crear producto')}
             </button>
-          )}
-          {formStep < 3 && (
-            <button
-              type="button"
-              onClick={() => setFormStep((prev) => (Math.min(3, prev + 1) as ProductFormStep))}
-              disabled={formStep === 1 && !form.name.trim()}
-            >
-              Siguiente
-            </button>
-          )}
-          {formStep === 3 && (
-            <button type="submit" disabled={loading || !canManageProducts}>{editingId ? 'Guardar cambios' : 'Crear producto'}</button>
           )}
           <button type="button" onClick={() => resetForm()}>Limpiar</button>
           <button type="button" className="danger" onClick={() => resetForm()}>Cerrar</button>
@@ -1946,14 +2088,66 @@ export function ProductsView({
 
       {uiTab === 'maestros' && (
       <section className="entity-editor product-masters-admin">
-        <h4>Configurar maestros de producto</h4>
+        <div className="masters-admin-heading">
+          <div>
+            <span className="masters-admin-eyebrow">Catálogo</span>
+            <h4>Maestros de producto</h4>
+            <p>Desde aquí puedes crear y editar categorías, líneas, marcas y demás datos usados por tus productos.</p>
+          </div>
+          <span className="masters-admin-guide">Empieza por Categorías</span>
+        </div>
         {!canManageProductMasters && (
           <p className="notice">Tu perfil no tiene permiso para editar maestros. Solo puedes consultar.</p>
         )}
 
         <div className="master-admin-grid">
           <article>
-            <h5>Líneas <small>{lines.length}</small></h5>
+            <div className="master-card-heading">
+              <h5>Categorías <small>{categories.length}</small></h5>
+              <span className="master-card-description">Agrupa tus platos y productos.</span>
+            </div>
+            <div className="master-admin-create">
+              <input
+                value={newCategoryName}
+                onChange={(event) => setNewCategoryName(event.target.value)}
+                placeholder="Nueva categoría"
+                maxLength={120}
+                disabled={!canManageProductMasters || masterSavingKind === 'category'}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void quickCreateMaster('category', newCategoryName, setCategories, 'category_id', () => setNewCategoryName(''));
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => void quickCreateMaster('category', newCategoryName, setCategories, 'category_id', () => setNewCategoryName(''))}
+                disabled={!canManageProductMasters || masterSavingKind === 'category' || !newCategoryName.trim()}
+              >
+                {masterSavingKind === 'category' ? 'Creando...' : 'Crear'}
+              </button>
+            </div>
+            <ul>
+              {categories.map((row) => (
+                <li key={`category-${row.id}`}>
+                  <div className="master-item-main">
+                    <span className="master-item-name">{row.name}</span>
+                    <span className="master-item-status">{row.status === 1 ? 'ACTIVO' : 'INACTIVO'}</span>
+                  </div>
+                  <button type="button" disabled={!canManageProductMasters} onClick={() => setEditingMaster({ kind: 'category', id: row.id, name: row.name, status: row.status ?? 1 })}>Editar</button>
+                </li>
+              ))}
+              {categories.length === 0 && <li className="empty">Sin categorías</li>}
+            </ul>
+          </article>
+
+          <article>
+            <div className="master-card-heading"><h5>Líneas <small>{lines.length}</small></h5><span className="master-card-description">Clasifica familias de productos.</span></div>
+            <div className="master-admin-create">
+              <input value={newLineName} onChange={(event) => setNewLineName(event.target.value)} placeholder="Nueva línea" maxLength={120} disabled={!canManageProductMasters || masterSavingKind === 'line'} />
+              <button type="button" onClick={() => void quickCreateMaster('line', newLineName, setLines, 'line_id', () => setNewLineName(''))} disabled={!canManageProductMasters || masterSavingKind === 'line' || !newLineName.trim()}>{masterSavingKind === 'line' ? 'Creando...' : 'Crear'}</button>
+            </div>
             <ul>
               {lines.map((row) => (
                 <li key={`line-${row.id}`}>
@@ -1969,7 +2163,11 @@ export function ProductsView({
           </article>
 
           <article>
-            <h5>Marcas <small>{brands.length}</small></h5>
+            <div className="master-card-heading"><h5>Marcas <small>{brands.length}</small></h5><span className="master-card-description">Identifica el fabricante o marca.</span></div>
+            <div className="master-admin-create">
+              <input value={newBrandName} onChange={(event) => setNewBrandName(event.target.value)} placeholder="Nueva marca" maxLength={120} disabled={!canManageProductMasters || masterSavingKind === 'brand'} />
+              <button type="button" onClick={() => void quickCreateMaster('brand', newBrandName, setBrands, 'brand_id', () => setNewBrandName(''))} disabled={!canManageProductMasters || masterSavingKind === 'brand' || !newBrandName.trim()}>{masterSavingKind === 'brand' ? 'Creando...' : 'Crear'}</button>
+            </div>
             <ul>
               {brands.map((row) => (
                 <li key={`brand-${row.id}`}>
@@ -1985,7 +2183,11 @@ export function ProductsView({
           </article>
 
           <article>
-            <h5>Ubicaciones <small>{locations.length}</small></h5>
+            <div className="master-card-heading"><h5>Ubicaciones <small>{locations.length}</small></h5><span className="master-card-description">Define dónde se almacena.</span></div>
+            <div className="master-admin-create">
+              <input value={newLocationName} onChange={(event) => setNewLocationName(event.target.value)} placeholder="Nueva ubicación" maxLength={120} disabled={!canManageProductMasters || masterSavingKind === 'location'} />
+              <button type="button" onClick={() => void quickCreateMaster('location', newLocationName, setLocations, 'location_id', () => setNewLocationName(''))} disabled={!canManageProductMasters || masterSavingKind === 'location' || !newLocationName.trim()}>{masterSavingKind === 'location' ? 'Creando...' : 'Crear'}</button>
+            </div>
             <ul>
               {locations.map((row) => (
                 <li key={`location-${row.id}`}>
@@ -2001,7 +2203,11 @@ export function ProductsView({
           </article>
 
           <article>
-            <h5>Garantías <small>{warranties.length}</small></h5>
+            <div className="master-card-heading"><h5>Garantías <small>{warranties.length}</small></h5><span className="master-card-description">Configura la cobertura del producto.</span></div>
+            <div className="master-admin-create">
+              <input value={newWarrantyName} onChange={(event) => setNewWarrantyName(event.target.value)} placeholder="Nueva garantía" maxLength={120} disabled={!canManageProductMasters || masterSavingKind === 'warranty'} />
+              <button type="button" onClick={() => void quickCreateMaster('warranty', newWarrantyName, setWarranties, 'warranty_id', () => setNewWarrantyName(''))} disabled={!canManageProductMasters || masterSavingKind === 'warranty' || !newWarrantyName.trim()}>{masterSavingKind === 'warranty' ? 'Creando...' : 'Crear'}</button>
+            </div>
             <ul>
               {warranties.map((row) => (
                 <li key={`warranty-${row.id}`}>
@@ -2019,7 +2225,7 @@ export function ProductsView({
 
         {editingMaster && canManageProductMasters && (
           <div className="master-editor-inline">
-            <strong>Editar {editingMaster.kind === 'line' ? 'Línea' : editingMaster.kind === 'brand' ? 'Marca' : editingMaster.kind === 'location' ? 'Ubicación' : 'Garantía'}</strong>
+            <strong>Editar {editingMaster.kind === 'category' ? 'Categoría' : editingMaster.kind === 'line' ? 'Línea' : editingMaster.kind === 'brand' ? 'Marca' : editingMaster.kind === 'location' ? 'Ubicación' : 'Garantía'}</strong>
             <div className="master-editor-fields">
               <input
                 value={editingMaster.name}

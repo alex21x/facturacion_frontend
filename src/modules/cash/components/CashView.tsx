@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import './CashView.css';
 import { fileNameTimestampLima, fmtDateTimeLima } from '../../../shared/utils/lima';
+import { fetchCommercialDocumentPrintHtml } from '../../sales/api';
 import {
   closeCashSession,
   createCashMovement,
@@ -15,7 +16,10 @@ import {
   updateCashMovement,
 } from '../api';
 import { HtmlPreviewDialog } from '../../../shared/components/HtmlPreviewDialog';
+import { SalesView } from '../../sales/components/SalesView';
 import type { CompanyProfile } from '../../company/types';
+import { checkoutRestaurantOrder, fetchRestaurantBootstrap, fetchRestaurantOrders } from '../../restaurant/api';
+import type { RestaurantOrderRow } from '../../restaurant/types';
 import type {
   CashMovement,
   CashSession,
@@ -29,6 +33,10 @@ import type {
 type CashViewProps = {
   accessToken: string;
   cashRegisterId: number | null;
+  branchId?: number | null;
+  warehouseId?: number | null;
+  currentUserRoleCode?: string | null;
+  currentUserRoleProfile?: 'SELLER' | 'CASHIER' | 'GENERAL' | null;
   salesFlowMode?: 'DIRECT_CASHIER' | 'SELLER_TO_CASHIER';
   canViewNetMargin?: boolean;
 };
@@ -95,8 +103,17 @@ function MetricGlyph({ kind }: { kind: MetricGlyphKind }) {
   );
 }
 
-export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_CASHIER', canViewNetMargin = false }: CashViewProps) {
-  const [activeTab, setActiveTab] = useState<'sesion' | 'historial'>('sesion');
+export function CashView({
+  accessToken,
+  cashRegisterId,
+  branchId = null,
+  warehouseId = null,
+  currentUserRoleCode = null,
+  currentUserRoleProfile = null,
+  salesFlowMode = 'DIRECT_CASHIER',
+  canViewNetMargin = false,
+}: CashViewProps) {
+  const [activeTab, setActiveTab] = useState<'sesion' | 'historial' | 'ventas'>('sesion');
   const [currentSession, setCurrentSession] = useState<CashSession | null>(null);
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [paymentMethodBreakdown, setPaymentMethodBreakdown] = useState<PaymentMethodBreakdown[]>([]);
@@ -131,6 +148,20 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
   const [closeResponse, setCloseResponse] = useState<CloseSessionResponse | null>(null);
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
   const [workshopMultiVehicleEnabled, setWorkshopMultiVehicleEnabled] = useState(false);
+  const [pendingRestaurantOrders, setPendingRestaurantOrders] = useState<RestaurantOrderRow[]>([]);
+  const [loadingRestaurantOrders, setLoadingRestaurantOrders] = useState(false);
+  const [checkingOutOrderId, setCheckingOutOrderId] = useState<number | null>(null);
+  const [checkoutDocumentKindByOrder, setCheckoutDocumentKindByOrder] = useState<Record<number, 'SALES_ORDER' | 'RECEIPT' | 'INVOICE'>>({});
+  const [checkoutPaymentMethodByOrder, setCheckoutPaymentMethodByOrder] = useState<Record<number, string>>({});
+  const [checkoutPaymentMethods, setCheckoutPaymentMethods] = useState<Array<{ id: number; code: string; name: string }>>([]);
+  const [defaultCheckoutPaymentMethodId, setDefaultCheckoutPaymentMethodId] = useState('');
+  const [lastCheckoutResult, setLastCheckoutResult] = useState<{
+    id: number;
+    document_kind: string;
+    series: string;
+    number: number;
+    total: number;
+  } | null>(null);
 
   // Form: movimiento manual
   const [movType, setMovType] = useState<'IN' | 'OUT'>('IN');
@@ -556,6 +587,124 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
     }
   }
 
+  async function loadPendingRestaurantOrders() {
+    setLoadingRestaurantOrders(true);
+    try {
+      const response = await fetchRestaurantOrders(accessToken, {
+        branchId,
+        perPage: 50,
+        includeItems: true,
+        cashierPending: true,
+      });
+      const nextOrders = response.data ?? [];
+      setPendingRestaurantOrders(nextOrders);
+      setCheckoutDocumentKindByOrder((previous) => {
+        const next = { ...previous };
+        nextOrders.forEach((order) => {
+          if (!next[order.id]) next[order.id] = 'SALES_ORDER';
+        });
+        return next;
+      });
+      setCheckoutPaymentMethodByOrder((previous) => {
+        const next = { ...previous };
+        nextOrders.forEach((order) => {
+          if (!next[order.id]) next[order.id] = defaultCheckoutPaymentMethodId;
+        });
+        return next;
+      });
+    } catch (error) {
+      setPendingRestaurantOrders([]);
+      setMessage(error instanceof Error ? error.message : 'No se pudieron cargar los pedidos pendientes de cobro');
+    } finally {
+      setLoadingRestaurantOrders(false);
+    }
+  }
+
+  async function loadCheckoutLookups() {
+    if (!branchId) {
+      setCheckoutPaymentMethods([]);
+      setCheckoutPaymentMethodByOrder({});
+      setDefaultCheckoutPaymentMethodId('');
+      return;
+    }
+
+    try {
+      const response = await fetchRestaurantBootstrap(accessToken, {
+        branchId,
+        mode: 'orders_minimal',
+      });
+      const methods = response.payment_methods ?? [];
+      setCheckoutPaymentMethods(methods);
+      const cashMethod = methods.find((method) => {
+        const value = `${method.code} ${method.name}`.toLowerCase();
+        return value.includes('efect') || value.includes('cash') || value.includes('contado');
+      });
+      const defaultPaymentMethodId = cashMethod ? String(cashMethod.id) : '';
+      setDefaultCheckoutPaymentMethodId(defaultPaymentMethodId);
+      if (!cashMethod && methods.length > 0) {
+        setIsError(true);
+        setMessage('Configura un medio de pago Efectivo para habilitar el cobro de pedidos.');
+      }
+      setCheckoutPaymentMethodByOrder((previous) => {
+        const next = { ...previous };
+        pendingRestaurantOrders.forEach((order) => {
+          if (!next[order.id]) next[order.id] = defaultPaymentMethodId;
+        });
+        return next;
+      });
+    } catch (error) {
+      setCheckoutPaymentMethods([]);
+      setCheckoutPaymentMethodByOrder({});
+      setDefaultCheckoutPaymentMethodId('');
+      setMessage(error instanceof Error ? error.message : 'No se pudieron cargar los medios de pago');
+    }
+  }
+
+  async function handleCheckoutRestaurantOrder(order: RestaurantOrderRow) {
+    const paymentMethodId = checkoutPaymentMethodByOrder[order.id] ?? '';
+    if (!currentSession || !paymentMethodId || checkingOutOrderId !== null) {
+      return;
+    }
+
+    setCheckingOutOrderId(order.id);
+    setMessage('');
+    setIsError(false);
+    try {
+      const checkoutResult = await checkoutRestaurantOrder(accessToken, order.id, {
+        target_document_kind: checkoutDocumentKindByOrder[order.id] ?? 'SALES_ORDER',
+        cash_register_id: cashRegisterId ?? undefined,
+        payment_method_id: Number(paymentMethodId),
+      });
+      setLastCheckoutResult(checkoutResult);
+      setMessage(`Pedido ${order.series}-${String(order.number).padStart(6, '0')} cobrado correctamente.`);
+      await Promise.all([loadPendingRestaurantOrders(), loadCurrentSession()]);
+    } catch (error) {
+      setIsError(true);
+      setMessage(error instanceof Error ? error.message : 'No se pudo cobrar el pedido');
+    } finally {
+      setCheckingOutOrderId(null);
+    }
+  }
+
+  async function handlePrintCheckout(format: 'ticket' | 'a4') {
+    if (!lastCheckoutResult) {
+      return;
+    }
+
+    try {
+      const html = await fetchCommercialDocumentPrintHtml(accessToken, lastCheckoutResult.id, format);
+      setPreviewDialog({
+        title: format === 'ticket' ? 'Ticket del cobro' : 'Comprobante A4',
+        subtitle: `${lastCheckoutResult.series}-${String(lastCheckoutResult.number).padStart(6, '0')}`,
+        html,
+        variant: format === 'ticket' ? 'compact' : 'wide',
+      });
+    } catch (error) {
+      setIsError(true);
+      setMessage(error instanceof Error ? error.message : 'No se pudo preparar la impresión');
+    }
+  }
+
   async function loadHistory() {
     setLoading(true);
     setMessage('');
@@ -578,8 +727,26 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
 
   useEffect(() => {
     void loadCurrentSession();
+    void loadPendingRestaurantOrders();
+    void loadCheckoutLookups();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, cashRegisterId]);
+  }, [accessToken, cashRegisterId, branchId]);
+
+  useEffect(() => {
+    if (!defaultCheckoutPaymentMethodId || pendingRestaurantOrders.length === 0) {
+      return;
+    }
+
+    setCheckoutPaymentMethodByOrder((previous) => {
+      const next = { ...previous };
+      pendingRestaurantOrders.forEach((order) => {
+        if (!next[order.id]) {
+          next[order.id] = defaultCheckoutPaymentMethodId;
+        }
+      });
+      return next;
+    });
+  }, [defaultCheckoutPaymentMethodId, pendingRestaurantOrders]);
 
   useEffect(() => {
     if (activeTab !== 'sesion' || !cashRegisterId) {
@@ -589,11 +756,12 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
     // 30s balances real-time freshness against /api/cash/movements query cost (see idx_cash_movements_company_*_movement_at).
     const timer = setInterval(() => {
       void loadCurrentSession();
+      void loadPendingRestaurantOrders();
     }, 30000);
 
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, cashRegisterId]);
+  }, [activeTab, cashRegisterId, branchId]);
 
   useEffect(() => {
     if (activeTab !== 'historial') {
@@ -936,9 +1104,9 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
           type="button"
           onClick={() => {
             if (activeTab === 'sesion') void loadCurrentSession();
-            else void loadHistory();
+            if (activeTab === 'historial') void loadHistory();
           }}
-          disabled={loading}
+          disabled={loading || activeTab === 'ventas'}
         >
           ⟳ Refrescar
         </button>
@@ -974,7 +1142,36 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
             <span className="cash-tab-label">Historial</span>
           </span>
         </button>
+        <button
+          type="button"
+          className={activeTab === 'ventas' ? 'cash-tab-btn mode-btn mode-btn-active active' : 'cash-tab-btn mode-btn'}
+          onClick={() => setActiveTab('ventas')}
+          aria-selected={activeTab === 'ventas'}
+          role="tab"
+        >
+          <span className="cash-tab-icon" aria-hidden="true">🧾</span>
+          <span className="cash-tab-copy">
+            <span className="cash-tab-label">Ventas POS</span>
+          </span>
+        </button>
       </nav>
+
+      {activeTab === 'ventas' && (
+        <SalesView
+          accessToken={accessToken}
+          branchId={branchId}
+          warehouseId={warehouseId}
+          cashRegisterId={cashRegisterId}
+          activeVerticalCode="RESTAURANT"
+          currentUserRoleCode={currentUserRoleCode}
+          currentUserRoleProfile={currentUserRoleProfile}
+          forceCashierMode
+          onDocumentIssued={() => Promise.all([
+            loadCurrentSession(),
+            loadPendingRestaurantOrders(),
+          ]).then(() => undefined)}
+        />
+      )}
 
       {/* ── SESION ACTIVA ── */}
       {activeTab === 'sesion' && (
@@ -1012,45 +1209,161 @@ export function CashView({ accessToken, cashRegisterId, salesFlowMode = 'DIRECT_
             </div>
           )}
 
+          <div className="cash-pending-orders cash-form-card">
+            <div className="cash-section-head">
+              <div>
+                <h4>Pedidos pendientes de cobro <span className="cash-pending-orders__count">{pendingRestaurantOrders.length}</span></h4>
+                <p>Los pedidos registrados por el mozo aparecen aquí para que caja los convierta en comprobante.</p>
+              </div>
+              <button
+                className="cash-btn cash-btn-soft"
+                type="button"
+                onClick={() => void loadPendingRestaurantOrders()}
+                disabled={loadingRestaurantOrders}
+              >
+                {loadingRestaurantOrders ? 'Actualizando...' : 'Actualizar pedidos'}
+              </button>
+            </div>
+            {pendingRestaurantOrders.length === 0 ? (
+              <div className="cash-pending-orders__empty">
+                {loadingRestaurantOrders ? 'Buscando pedidos del mozo...' : 'No hay pedidos pendientes de cobro.'}
+              </div>
+            ) : (
+              <div className="cash-pending-orders__list">
+                {pendingRestaurantOrders.map((order) => (
+                  <article className="cash-pending-order" key={order.id}>
+                    <div>
+                      <strong>{order.table_label || 'Pedido para llevar'}</strong>
+                      <span>Pedido {order.series}-{String(order.number).padStart(6, '0')} · {order.line_count} producto(s)</span>
+                      {order.items && order.items.length > 0 && (
+                        <ul className="cash-pending-order__items">
+                          {order.items.map((item) => (
+                            <li key={`${order.id}-${item.line_no}`}>
+                              <span>{item.quantity} × {item.description}</span>
+                              <strong>S/ {Number(item.total).toFixed(2)}</strong>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div className="cash-pending-order__action">
+                      <strong>S/ {Number(order.total).toFixed(2)}</strong>
+                      <div className="cash-checkout-defaults">
+                        <label>
+                          Comprobante
+                          <select
+                            value={checkoutDocumentKindByOrder[order.id] ?? 'SALES_ORDER'}
+                            onChange={(event) => setCheckoutDocumentKindByOrder((previous) => ({
+                              ...previous,
+                              [order.id]: event.target.value as 'SALES_ORDER' | 'RECEIPT' | 'INVOICE',
+                            }))}
+                          >
+                            <option value="SALES_ORDER">Pedido de Venta</option>
+                            <option value="RECEIPT">Boleta</option>
+                            <option value="INVOICE">Factura</option>
+                          </select>
+                        </label>
+                        <label>
+                          Medio de pago
+                          <select
+                            value={checkoutPaymentMethodByOrder[order.id] ?? ''}
+                            onChange={(event) => setCheckoutPaymentMethodByOrder((previous) => ({
+                              ...previous,
+                              [order.id]: event.target.value,
+                            }))}
+                          >
+                            <option value="">Seleccionar</option>
+                            {checkoutPaymentMethods.map((method) => (
+                              <option key={method.id} value={method.id}>{method.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <button
+                        className="cash-btn cash-btn-primary"
+                        type="button"
+                        onClick={() => void handleCheckoutRestaurantOrder(order)}
+                        disabled={!currentSession || !checkoutPaymentMethodByOrder[order.id] || checkingOutOrderId !== null}
+                        title={!currentSession ? 'Abre la caja para cobrar este pedido' : (!checkoutPaymentMethodByOrder[order.id] ? 'Selecciona un medio de pago' : 'Cobrar pedido')}
+                      >
+                        {checkingOutOrderId === order.id ? 'Cobrando...' : 'Cobrar'}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            {!currentSession && pendingRestaurantOrders.length > 0 && (
+              <p className="cash-pending-orders__hint">Abre la caja para habilitar el cobro de estos pedidos.</p>
+            )}
+          </div>
+
+          {lastCheckoutResult && (
+            <div className="cash-checkout-result cash-form-card">
+              <div>
+                <span className="cash-checkout-result__eyebrow">Cobro realizado</span>
+                <strong>
+                  {lastCheckoutResult.document_kind === 'RECEIPT'
+                    ? 'Boleta'
+                    : lastCheckoutResult.document_kind === 'INVOICE'
+                      ? 'Factura'
+                      : 'Pedido de Venta'}{' '}
+                  {lastCheckoutResult.series}-{String(lastCheckoutResult.number).padStart(6, '0')}
+                </strong>
+                <span>Total cobrado: S/ {Number(lastCheckoutResult.total).toFixed(2)}</span>
+              </div>
+              <div className="cash-checkout-result__actions">
+                <button className="cash-btn cash-btn-soft" type="button" onClick={() => void handlePrintCheckout('ticket')}>
+                  🧾 Ticket 80 mm
+                </button>
+                <button className="cash-btn cash-btn-soft" type="button" onClick={() => void handlePrintCheckout('a4')}>
+                  📄 A4
+                </button>
+              </div>
+            </div>
+          )}
+
           {currentSession && (
             <div className="cash-session-shell">
               <div className="cash-session-overview">
-                <div className="stat-grid cash-stat-grid">
-                  <article className="cash-metric-card cash-metric-card-status">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="status" /></span>Estado</span>
-                    <strong className="cash-value-emphasis">Abierta</strong>
-                  </article>
-                  <article className="cash-metric-card cash-metric-card-opening">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="opening" /></span>Apertura</span>
-                    <strong>{Number(currentSession.opening_balance).toFixed(2)}</strong>
-                  </article>
-                  <article className="cash-metric-card cash-metric-card-in">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="in" /></span>Mov. manuales (+)</span>
-                    <strong className="cash-value-positive">+{manualInTotal.toFixed(2)}</strong>
-                  </article>
-                  <article className="cash-metric-card cash-metric-card-out">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="out" /></span>Mov. manuales (-)</span>
-                    <strong className="cash-value-negative">-{manualOutTotal.toFixed(2)}</strong>
-                  </article>
-                  <article className="cash-metric-card cash-metric-card-in">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="in" /></span>Ventas efectivo</span>
-                    <strong className="cash-value-positive">+{salesCashInTotal.toFixed(2)}</strong>
-                  </article>
-                  <article className="cash-metric-card cash-metric-card-in">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="in" /></span>Pagos digitales</span>
-                    <strong className="cash-value-positive">+{digitalSalesInTotal.toFixed(2)}</strong>
-                    <small>No incluidos en el efectivo contado</small>
-                  </article>
-                  <article className="cash-metric-card cash-metric-card-expected">
-                    <span className="cash-metric-label"><span className="cash-metric-icon" aria-hidden="true"><MetricGlyph kind="expected" /></span>Total efectivo</span>
-                    <strong>{effectiveCashTotal.toFixed(2)}</strong>
-                  </article>
+                <div className="cash-session-summary" aria-label="Resumen de caja">
+                  <div className="cash-summary-item cash-summary-item--status">
+                    <span>Estado</span>
+                    <strong>Abierta</strong>
+                  </div>
+                  <div className="cash-summary-item">
+                    <span>Apertura</span>
+                    <strong>S/ {Number(currentSession.opening_balance).toFixed(2)}</strong>
+                  </div>
+                  <div className="cash-summary-item cash-summary-item--cash">
+                    <span>Efectivo a entregar</span>
+                    <strong>S/ {effectiveCashTotal.toFixed(2)}</strong>
+                  </div>
+                  <div className="cash-summary-item cash-summary-item--digital">
+                    <span>Pagos digitales</span>
+                    <strong>S/ {digitalSalesInTotal.toFixed(2)}</strong>
+                  </div>
+                  <div className="cash-summary-item cash-summary-item--total">
+                    <span>Total cobrado</span>
+                    <strong>S/ {(salesCashInTotal + digitalSalesInTotal).toFixed(2)}</strong>
+                  </div>
                 </div>
 
                 <div className="cash-session-meta">
                   <span className="cash-session-meta-pill">Abierta: {currentSession.opened_at}</span>
                   <span className="cash-session-meta-pill">Caja: {currentSession.cash_register_name ?? currentSession.cash_register_code ?? currentSession.cash_register_id}</span>
                 </div>
+                {paymentMethodBreakdown.length > 0 && (
+                  <div className="cash-payment-breakdown" aria-label="Cobros por medio de pago">
+                    <span className="cash-payment-breakdown__title">Cobros por medio</span>
+                    {paymentMethodBreakdown.map((method) => (
+                      <span className="cash-payment-breakdown__item" key={method.payment_method_id}>
+                        <span>{method.payment_method_name?.trim() || 'Sin método'}</span>
+                        <strong>{Number(method.total_amount).toFixed(2)}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Nuevo movimiento */}

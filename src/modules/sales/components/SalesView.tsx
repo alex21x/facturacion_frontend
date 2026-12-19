@@ -83,6 +83,8 @@ type SalesViewProps = {
   activeVerticalCode?: string | null;
   currentUserRoleCode?: string | null;
   currentUserRoleProfile?: 'SELLER' | 'CASHIER' | 'GENERAL' | null;
+  forceCashierMode?: boolean;
+  onDocumentIssued?: () => void | Promise<void>;
 };
 
 type DocumentViewFilter =
@@ -1439,7 +1441,17 @@ function featureSourceBadgeClass(source: 'COMPANY_VERTICAL_OVERRIDE' | 'VERTICAL
   return 'appcfg-source-badge appcfg-source-badge--fallback';
 }
 
-export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, activeVerticalCode, currentUserRoleCode, currentUserRoleProfile }: SalesViewProps) {
+export function SalesView({
+  accessToken,
+  branchId,
+  warehouseId,
+  cashRegisterId,
+  activeVerticalCode,
+  currentUserRoleCode,
+  currentUserRoleProfile,
+  forceCashierMode = false,
+  onDocumentIssued,
+}: SalesViewProps) {
   const [lookups, setLookups] = useState<SalesLookups | null>(null);
   const [series, setSeries] = useState<SeriesNumber[]>([]);
   const [documents, setDocuments] = useState<CommercialDocumentListItem[]>([]);
@@ -1565,8 +1577,8 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
     return documentKindLabelMap.get(normalized) ?? docKindLabel(code);
   }
 
-  const [salesWorkspaceMode, setSalesWorkspaceMode] = useState<SalesWorkspaceMode>('SELL');
-  const [cashierReportPanelMode, setCashierReportPanelMode] = useState<CashierReportPanelMode>('PENDING');
+  const [salesWorkspaceMode, setSalesWorkspaceMode] = useState<SalesWorkspaceMode>(forceCashierMode ? 'REPORT' : 'SELL');
+  const [cashierReportPanelMode, setCashierReportPanelMode] = useState<CashierReportPanelMode>(forceCashierMode ? 'FULL' : 'PENDING');
   const [salesFlowMode, setSalesFlowMode] = useState<SalesFlowMode>('DIRECT_CASHIER');
   const [seriesExpanded, setSeriesExpanded] = useState(false);
   const [cashierDefaultApplied, setCashierDefaultApplied] = useState(false);
@@ -1588,7 +1600,11 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
     || normalizedRoleCode.includes('VENDED')
     || normalizedRoleCode.includes('SELLER');
   const isAdminUser = normalizedRoleCode.includes('ADMIN');
-  const isCashierUser = normalizedRoleProfile === 'CASHIER' || normalizedRoleCode.includes('CAJA') || normalizedRoleCode.includes('CAJER') || normalizedRoleCode.includes('CASHIER');
+  const isCashierUser = forceCashierMode
+    || normalizedRoleProfile === 'CASHIER'
+    || normalizedRoleCode.includes('CAJA')
+    || normalizedRoleCode.includes('CAJER')
+    || normalizedRoleCode.includes('CASHIER');
   const isTechnicalUser = isAdminUser
     || normalizedRoleCode.includes('SOPORTE')
     || normalizedRoleCode.includes('TECH')
@@ -2701,7 +2717,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
 
         setLookups(lookupRows);
         const commerceFeatures = lookupRows.commerce_features ?? [];
-        const nextSalesFlowMode = resolveSalesFlowMode(commerceFeatures);
+        const nextSalesFlowMode = forceCashierMode ? 'DIRECT_CASHIER' : resolveSalesFlowMode(commerceFeatures);
         setSalesFlowMode(nextSalesFlowMode);
         setCustomerProfilePricingEnabled(
           Boolean(commerceFeatures.find((row) => row.feature_code === 'SALES_CUSTOMER_PRICE_PROFILE')?.is_enabled)
@@ -5455,6 +5471,10 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
           }
         | undefined;
 
+      if (issued?.status === 'ISSUED') {
+        await onDocumentIssued?.();
+      }
+
       if (issued) {
         const printTotals = normalizePrintableTotals(lookups, payloadItems);
         const printableGrandTotal = Math.max(printTotals.grandTotal - globalDiscountAmount, 0);
@@ -6733,7 +6753,7 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
               }}
             >
               {(lookups?.document_kinds ?? [])
-                .filter((kind) => !isSeparatedMode || !isCashierUser || (kind.code !== 'QUOTATION' && kind.code !== 'SALES_ORDER'))
+                .filter((kind) => forceCashierMode || !isSeparatedMode || !isCashierUser || (kind.code !== 'QUOTATION' && kind.code !== 'SALES_ORDER'))
                 .map((kind) => (
                 <option key={kind.id} value={kind.id}>
                   {kind.label}
@@ -7959,7 +7979,9 @@ export function SalesView({ accessToken, branchId, warehouseId, cashRegisterId, 
                     ? 'Guardar cambios'
                     : salesFlowMode === 'SELLER_TO_CASHIER'
                       ? 'Generar pedido comercial'
-                      : 'Emitir comprobante'}
+                      : forceCashierMode
+                        ? 'Cobrar y emitir'
+                        : 'Emitir comprobante'}
               </button>
               {editingDocumentId && (
                 <button type="button" onClick={cancelEditingDraft} disabled={loading}>

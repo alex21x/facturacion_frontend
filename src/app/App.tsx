@@ -966,8 +966,8 @@ export function App() {
 
       if (
         activeVertical?.code?.toUpperCase() === 'RESTAURANT'
-        && !restaurantPosEnabled
-        && ['restaurant-orders', 'comandas', 'tables'].includes(item.id)
+        && restaurantPosEnabled
+        && ['restaurant-orders', 'comandas'].includes(item.id)
       ) {
         return false;
       }
@@ -1010,20 +1010,19 @@ export function App() {
   ]);
 
   useEffect(() => {
+    if (
+      activeVertical?.code?.toUpperCase() === 'RESTAURANT'
+      && restaurantPosEnabled
+      && ['restaurant-orders', 'comandas'].includes(activeTab)
+    ) {
+      setActiveTab('cash');
+      return;
+    }
+
     if (activeTab === 'comandas' && restaurantQuickSaleEnabled) {
       setActiveTab('restaurant-orders');
     }
-  }, [activeTab, restaurantQuickSaleEnabled]);
-
-  useEffect(() => {
-    if (
-      activeVertical?.code?.toUpperCase() === 'RESTAURANT'
-      && !restaurantPosEnabled
-      && ['restaurant-orders', 'comandas', 'tables'].includes(activeTab)
-    ) {
-      setActiveTab('home');
-    }
-  }, [activeTab, activeVertical?.code, restaurantPosEnabled]);
+  }, [activeTab, activeVertical?.code, restaurantPosEnabled, restaurantQuickSaleEnabled]);
 
   const filteredMenuItems = useMemo(() => {
     const query = menuSearch.trim().toLowerCase();
@@ -1716,6 +1715,10 @@ export function App() {
                   <CashView
                     accessToken={session.accessToken}
                     cashRegisterId={selectedCashRegisterId}
+                    branchId={selectedBranchId}
+                    warehouseId={selectedWarehouseId}
+                    currentUserRoleCode={session.user.role_code ?? null}
+                    currentUserRoleProfile={session.user.role_profile ?? null}
                     salesFlowMode={salesFlowMode}
                     canViewNetMargin={false}
                   />
@@ -1750,6 +1753,8 @@ export function App() {
                     branchId={selectedBranchId}
                     warehouseId={selectedWarehouseId}
                     cashRegisterId={selectedCashRegisterId}
+                    currentUserRoleCode={session.user.role_code ?? null}
+                    currentUserRoleProfile={session.user.role_profile ?? null}
                   />
                 )}
                 {activeTab === 'tables' && (

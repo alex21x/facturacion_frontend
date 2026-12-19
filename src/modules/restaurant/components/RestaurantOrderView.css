@@ -708,6 +708,68 @@
   place-items: center;
 }
 
+.ro-last-order {
+  display: grid;
+  gap: 9px;
+  border: 1px solid #b9d4bf;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f3faf3, #eaf5ec);
+  padding: 12px;
+}
+
+.ro-last-order__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ro-last-order__heading > div {
+  display: grid;
+  gap: 3px;
+}
+
+.ro-last-order__heading > div > span:last-child {
+  color: #5d6e61;
+  font-size: 0.78rem;
+}
+
+.ro-last-order__eyebrow {
+  color: #4c7756;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ro-last-order__items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px dashed #c5d9c8;
+  border-bottom: 1px dashed #c5d9c8;
+  list-style: none;
+}
+
+.ro-last-order__items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #46584b;
+  font-size: 0.8rem;
+}
+
+.ro-last-order__items li strong {
+  white-space: nowrap;
+}
+
+.ro-last-order__status {
+  margin: 0;
+  color: #56715c;
+  font-size: 0.76rem;
+}
+
 .ro-orders-panel__head {
   display: grid;
   gap: 10px;

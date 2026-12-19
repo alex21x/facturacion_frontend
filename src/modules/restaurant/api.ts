@@ -253,7 +253,7 @@ export async function updateRestaurantTable(
 
 export async function fetchRestaurantOrders(
   accessToken: string,
-  params?: { branchId?: number | null; status?: string; search?: string; page?: number; perPage?: number; includeItems?: boolean }
+  params?: { branchId?: number | null; status?: string; search?: string; page?: number; perPage?: number; includeItems?: boolean; cashierPending?: boolean }
 ): Promise<PaginatedRestaurantOrdersResponse> {
   const query = new URLSearchParams();
 
@@ -263,6 +263,7 @@ export async function fetchRestaurantOrders(
   if (params?.page && params.page > 0) query.set('page', String(params.page));
   if (params?.perPage && params.perPage > 0) query.set('per_page', String(params.perPage));
   if (params?.includeItems) query.set('include_items', '1');
+  if (params?.cashierPending) query.set('cashier_pending', '1');
 
   const suffix = query.toString();
   const path = suffix ? `/api/restaurant/orders?${suffix}` : '/api/restaurant/orders';
